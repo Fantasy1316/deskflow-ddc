@@ -18,6 +18,7 @@ jobs:
         with:
           path: .engine-cache
           key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
+          restore-keys: engine-provider-Windows-
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'

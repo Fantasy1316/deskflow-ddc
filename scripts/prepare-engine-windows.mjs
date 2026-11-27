@@ -41,7 +41,20 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
     throw new Error('VCPKG_INSTALLATION_ROOT must point to the Windows vcpkg installation')
   // CMake generates the upstream manifest with its pinned vcpkg baseline;
   // x64-windows-static-md supplies static OpenSSL with the Qt/MSVC runtime.
-  const buildRoot = join(cache, `windows-provider-${patchSha256.slice(0, 16)}`)
+  // CMake tracks changed sources and dependencies itself. Reuse an existing
+  // build directory when only the packaging recipe changed, so an archive-tool
+  // fix does not rebuild OpenSSL and every C++ translation unit.
+  const buildName = `windows-provider-${patchSha256.slice(0, 16)}`
+  const previousBuild = readdirSync(cache).find(
+    (name) =>
+      /^windows-provider-[0-9a-f]{16}$/.test(name) &&
+      existsSync(join(cache, name, `deskflow-${sourceRevision}`)) &&
+      existsSync(join(cache, name, 'build/CMakeCache.txt')),
+  )
+  const buildRoot = join(
+    cache,
+    existsSync(join(cache, buildName)) ? buildName : previousBuild || buildName,
+  )
   mkdirSync(buildRoot, { recursive: true })
   const directory = join(buildRoot, `deskflow-${sourceRevision}`)
   rmSync(directory, { recursive: true, force: true })
@@ -91,11 +104,23 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
     sha256: '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80',
   })
   copyFileSync(qtSource, join(target, 'qtbase-everywhere-src-6.8.3.tar.xz'))
-  // Let libarchive detect XZ itself; -J can launch an external xz process on
-  // Windows and block indefinitely even after the provider has been built.
-  run('tar', ['-xf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'], {
-    timeout: 120_000,
-  })
+  // The Windows system tar can hang while reading this XZ archive. Python's
+  // standard-library reader is also available with the Qt build environment.
+  run(
+    'python',
+    [
+      '-c',
+      'import sys, tarfile\n' +
+        "prefix = 'qtbase-everywhere-src-6.8.3/LICENSES'\n" +
+        "with tarfile.open(sys.argv[1], 'r:xz') as archive:\n" +
+        '    members = [m for m in archive if m.name == prefix or m.name.startswith(prefix + "/")]\n' +
+        '    if not members: raise RuntimeError("Qt licenses missing from source archive")\n' +
+        '    archive.extractall(sys.argv[2], members=members, filter="data")\n',
+      qtSource,
+      buildRoot,
+    ],
+    { timeout: 120_000 },
+  )
   cpSync(
     join(buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'),
     join(target, 'licenses/provider-qt'),
