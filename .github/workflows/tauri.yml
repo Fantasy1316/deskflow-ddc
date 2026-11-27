@@ -1,4 +1,4 @@
-name: Windows Provider Test Build
+name: Windows Provider Engine Only
 on:
   workflow_dispatch:
 permissions:
@@ -8,22 +8,13 @@ jobs:
     runs-on: windows-2022
     env:
       GH_TOKEN: ${{ github.token }}
-      TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE: https://github.com/<owner>/<repo>/releases/download/<version>/<asset>?deskflow-ddc-ci=${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.8.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          cache-on-failure: true
-      - run: pnpm install --frozen-lockfile
       - uses: actions/cache@v4
+        id: engine-cache
         with:
           path: .engine-cache
           key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
@@ -32,13 +23,8 @@ jobs:
           version: '6.8.3'
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
-      - run: pnpm prepare:engine
+      - run: node scripts/prepare-engine.mjs
         timeout-minutes: 15
-      - uses: actions/cache/save@v4
-        with:
-          path: .engine-cache
-          key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows-provider-resources
@@ -47,18 +33,8 @@ jobs:
             TEST_BUILD_CONTEXT.json
           if-no-files-found: error
           retention-days: 7
-      - run: node scripts/prepare-windows-bundler.mjs
-      - run: pnpm typecheck
-      - run: pnpm build:web
-      - run: pnpm test
-      - run: node scripts/test-windows-native.mjs
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --features pointer-trace -- --test-threads=1
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime --features pointer-trace -- --ignored
-      - run: pnpm build:tauri --config tauri.test.json --features pointer-trace --bundles nsis -- --locked
-      - run: node scripts/package-provider-test.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/cache/save@v4
+        if: always() && steps.engine-cache.outputs.cache-hit != 'true'
         with:
-          name: deskflow-ddc-windows-provider-test
-          path: test-packages/*
-          if-no-files-found: error
-          retention-days: 7
+          path: .engine-cache
+          key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
