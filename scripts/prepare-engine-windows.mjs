@@ -28,9 +28,12 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
   const patchSha256 = createHash('sha256')
     .update(Buffer.concat(recipe.map((name) => readFileSync(join(root, name)))))
     .digest('hex')
-  const run = (tool, args, options = {}) =>
-    execFileSync(tool, args, { stdio: 'inherit', ...options })
-  const query = (key) => execFileSync('qmake', ['-query', key], { encoding: 'utf8' }).trim()
+  const run = (tool, args, options = {}) => {
+    console.log(`[Windows provider] ${tool} ${args.join(' ')}`)
+    execFileSync(tool, args, { stdio: 'inherit', timeout: 20 * 60 * 1000, ...options })
+  }
+  const query = (key) =>
+    execFileSync('qmake', ['-query', key], { encoding: 'utf8', timeout: 30_000 }).trim()
   if (query('QT_VERSION') !== '6.8.3') throw new Error('Pinned Windows provider requires Qt 6.8.3')
   const qt = query('QT_INSTALL_PREFIX')
   const vcpkg = process.env.VCPKG_INSTALLATION_ROOT || process.env.VCPKG_ROOT
@@ -75,7 +78,7 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
     '--compiler-runtime',
     binary,
   ])
-  const version = execFileSync(binary, ['--version'], { encoding: 'utf8' })
+  const version = execFileSync(binary, ['--version'], { encoding: 'utf8', timeout: 30_000 })
   if (!version.includes('1.27.0')) throw new Error(`Unexpected provider version: ${version}`)
   const patches = join(target, 'ddc-patches')
   mkdirSync(patches, { recursive: true })
@@ -88,7 +91,11 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
     sha256: '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80',
   })
   copyFileSync(qtSource, join(target, 'qtbase-everywhere-src-6.8.3.tar.xz'))
-  run('tar', ['-xJf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'])
+  // Let libarchive detect XZ itself; -J can launch an external xz process on
+  // Windows and block indefinitely even after the provider has been built.
+  run('tar', ['-xf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'], {
+    timeout: 120_000,
+  })
   cpSync(
     join(buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'),
     join(target, 'licenses/provider-qt'),
@@ -105,6 +112,7 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
   const installed = join(build, 'vcpkg_installed/x64-windows-static-md/share/openssl')
   if (existsSync(installed))
     cpSync(installed, join(target, 'licenses/provider-openssl'), { recursive: true })
+  console.log('[Windows provider] Binary, DLLs, sources and licenses prepared')
   return {
     providerBinary: 'runtime/provider/deskflow-core.exe',
     providerSha256: digest(binary),

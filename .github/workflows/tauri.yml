@@ -34,6 +34,19 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
       - run: pnpm prepare:engine
+        timeout-minutes: 15
+      - uses: actions/cache/save@v4
+        with:
+          path: .engine-cache
+          key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-provider-resources
+          path: |
+            src-tauri/resources
+            TEST_BUILD_CONTEXT.json
+          if-no-files-found: error
+          retention-days: 7
       - run: node scripts/prepare-windows-bundler.mjs
       - run: pnpm typecheck
       - run: pnpm build:web

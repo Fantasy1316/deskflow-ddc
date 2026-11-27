@@ -126,11 +126,13 @@ try {
   const binarySha256 = digest(join(target, binary))
   const runtimeFolder = platform === 'darwin' ? 'Deskflow.app' : 'runtime'
   const runtimeArchive = join(target, 'runtime.tar.gz')
+  console.log(`Archiving ${platform} runtime: ${runtimeFolder}`)
   // One archive preserves Qt framework symlinks through Tauri resource copying.
   execFileSync('tar', ['-czf', runtimeArchive, '-C', target, runtimeFolder], {
     // BSD tar otherwise writes AppleDouble ._* entries. Rust tar extracts
     // those as real files, invalidating the signed Qt framework resource seal.
     env: { ...process.env, COPYFILE_DISABLE: '1' },
+    timeout: 180_000,
   })
   const archiveSha256 = digest(runtimeArchive)
   rmSync(join(target, runtimeFolder), { recursive: true, force: true })
