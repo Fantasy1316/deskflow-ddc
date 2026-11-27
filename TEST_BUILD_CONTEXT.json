@@ -1,0 +1,18 @@
+{
+  "stamp": "20261127-164508",
+  "version": "0.3.3",
+  "testBuild": true,
+  "feature": "windows-provider-motion-and-mixed-resolution-with-pointer-trace",
+  "profile": "release",
+  "sourceCommit": "5b8fef96479fcac79d6fac5e35a85985fa9710cf",
+  "sourceTreeSha256": "eca9d490b801fb65f737373a7b71becd259d03f085efc928dc55f4ca8099a19b",
+  "sourceHasLocalChanges": true,
+  "sharedConfiguration": true,
+  "requiresDevServer": false,
+  "buildFeatures": [
+    "pointer-trace",
+    "custom-protocol"
+  ],
+  "windowsProviderFixIncluded": true,
+  "branch": "test/windows-provider-motion-20261127-164508"
+}

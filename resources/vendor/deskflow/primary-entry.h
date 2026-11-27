@@ -13,6 +13,46 @@ inline bool valid(const Rect &r) {
 inline bool contains(const Rect &r, double x, double y) {
     return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
 }
+// Cross the visible primary panel directly. No warp across its invisible
+// aggregate desktop is needed, so Quartz hardware deltas stay physical.
+inline bool logicalCross(const Rect &visible, char side, int previousX, int previousY,
+                         int x, int y, double &fraction) {
+    if (!valid(visible) || !contains(visible, previousX, previousY)) return false;
+    const bool horizontal = side == 'l' || side == 'r';
+    const bool forward = side == 'l' || side == 't';
+    if (!horizontal && side != 't' && side != 'b') return false;
+    const double start = horizontal ? previousX : previousY;
+    const double end = horizontal ? x : y;
+    const double origin = horizontal ? visible.x : visible.y;
+    const double size = horizontal ? visible.width : visible.height;
+    const double edge = forward ? origin + size - 2 : origin + 1;
+    if (forward ? (end <= start || end < edge) : (end >= start || end > edge)) return false;
+    const double t = std::clamp((edge - start) / (end - start), 0.0, 1.0);
+    const double lo = horizontal ? visible.y : visible.x;
+    const double length = horizontal ? visible.height : visible.width;
+    const double cross = horizontal ? previousY + t * (y - previousY) : previousX + t * (x - previousX);
+    if (cross < lo || cross >= lo + length) return false;
+    fraction = std::clamp((cross - lo) / (length - 1), 0.0, 1.0);
+    return true;
+}
+inline bool clientEntry(const Rect &target, char side, double fraction, int &x, int &y,
+                        double overshoot = 0) {
+    if (!valid(target) || target.width < 4 || target.height < 4 || !std::isfinite(fraction) ||
+        fraction < 0 || fraction > 1 || !std::isfinite(overshoot) || overshoot < 0) return false;
+    const double inset = 2;
+    double px = target.x + fraction * (target.width - 1);
+    double py = target.y + fraction * (target.height - 1);
+    switch (side) {
+    case 'l': px = target.x + inset + overshoot; break;
+    case 'r': px = target.x + target.width - inset - overshoot; break;
+    case 't': py = target.y + inset + overshoot; break;
+    case 'b': py = target.y + target.height - inset - overshoot; break;
+    default: return false;
+    }
+    x = static_cast<int>(std::lround(std::clamp(px, target.x + inset, target.x + target.width - inset)));
+    y = static_cast<int>(std::lround(std::clamp(py, target.y + inset, target.y + target.height - inset)));
+    return true;
+}
 // side is the primary's side relative to the peer: left/right/top/bottom.
 inline bool primaryEntry(const Rect &all, const Rect &visible, const char side,
                          int &x, int &y) {

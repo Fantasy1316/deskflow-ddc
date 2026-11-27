@@ -9,6 +9,15 @@ fn poll_landing_allowed(s: &Snapshot, command_pending: bool) -> bool {
         && !command_pending
 }
 
+fn provider_entry_mapped(s: &Snapshot, patched: bool, entry: Option<Point>) -> bool {
+    patched
+        && s.config.role == "host"
+        && entry.is_some_and(|entry| {
+            pointer::selected(&s.cursor_displays, &s.config.retained_display_id)
+                .is_some_and(|panel| panel.bounds.contains(entry))
+        })
+}
+
 impl Runtime {
     fn pointer_session_current(&self, id: u64) -> bool {
         self.active_session.load(Ordering::Acquire) == id
@@ -37,6 +46,15 @@ impl Runtime {
     }
     pub(super) async fn land_at(&self, id: u64, entry: Option<Point>) -> Result<()> {
         ensure!(self.pointer_session_current(id), "共享会话已结束");
+        if cfg!(windows) {
+            let s = self.snapshot().await;
+            if provider_entry_mapped(&s, self.logical_edge.load(Ordering::Acquire), entry) {
+                // The patched provider mapped the entry before updating its
+                // own coordinates. A delayed helper warp would create a second
+                // owner of the cursor and overwrite physical motion.
+                return Ok(());
+            }
+        }
         #[cfg(target_os = "macos")]
         {
             let s = self.snapshot().await;
@@ -174,7 +192,10 @@ impl Runtime {
                         && (!s.switching || this.switch_protection.settling())
                         && s.active_device_id.as_ref() == Some(&s.device_id)
                         && s.display_device_id.as_deref() == s.peer.as_ref().map(|p| p.id.as_str())
-                        && !this.command_pending.load(Ordering::Acquire);
+                        && !this.command_pending.load(Ordering::Acquire)
+                        && !this
+                            .primary_return
+                            .active(this.active_session.load(Ordering::Acquire));
                     (
                         s.running
                             && s.config.mode == OperationMode::Sharing
@@ -186,6 +207,7 @@ impl Runtime {
                                         panel.clone(),
                                         local_side(s).to_owned(),
                                         cfg!(target_os = "macos") && s.config.role == "host",
+                                        this.uses_logical_edge(s),
                                     )
                                 })
                         } else {
@@ -200,7 +222,7 @@ impl Runtime {
                     previous = None;
                     continue;
                 }
-                let Some((panel, side, fast_return)) = selected else {
+                let Some((panel, side, fast_return, logical_edge)) = selected else {
                     previous = None;
                     continue;
                 };
@@ -210,6 +232,13 @@ impl Runtime {
                 };
                 let position = previous.and_then(|p| pointer::seam(p, point, &panel.bounds, &side));
                 previous = Some(point);
+                if logical_edge && (position.is_some() || !panel.bounds.contains(point)) {
+                    // The provider core observes the same physical movement and
+                    // switches at the retained boundary. Never race that input
+                    // thread with a hotkey or an aggregate-desktop cursor warp.
+                    previous = None;
+                    continue;
+                }
                 if position.is_some() || !panel.bounds.contains(point) {
                     previous = None;
                     // Local return repair is not an outward crossing. Do not
@@ -325,6 +354,7 @@ impl Runtime {
             // scheduled. Never let a poll warp input during an explicit move,
             // after a video change, or after the sharing session was replaced.
             if !self.current(&link)
+                || self.primary_return.pending(&link)
                 || !poll_landing_allowed(&s, self.command_pending.load(Ordering::Acquire))
             {
                 return Ok(());
@@ -337,6 +367,27 @@ impl Runtime {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn mapped_provider_entry_never_needs_a_delayed_second_cursor_warp() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture(dir.path(), "host");
+        let mut s = rt.snapshot().await;
+        let entry = Some(Point { x: 1438., y: 500. });
+        assert!(provider_entry_mapped(&s, true, entry));
+        assert!(!provider_entry_mapped(&s, false, entry));
+        assert!(!provider_entry_mapped(&s, true, None));
+        assert!(!provider_entry_mapped(
+            &s,
+            true,
+            Some(Point { x: 3000., y: 500. })
+        ));
+        s.config.role = "client".into();
+        assert!(!provider_entry_mapped(&s, true, entry));
+        s.config.role = "host".into();
+        s.config.retained_display_id.clear();
+        assert!(!provider_entry_mapped(&s, true, entry));
+    }
 
     pub(in crate::runtime) fn fixture(directory: &std::path::Path, role: &str) -> Arc<Runtime> {
         let store = Store {
@@ -386,6 +437,7 @@ pub(super) mod tests {
             active_session: AtomicU64::new(1),
             network: Mutex::new(None),
             pointer_busy: AtomicBool::new(false),
+            logical_edge: AtomicBool::new(false),
             system_events: crate::system_events::Events::default(),
             topology_ready: watch::channel(true).0,
             display_recovery: Mutex::new(display_recovery::DisplayRecovery::default()),
@@ -396,6 +448,7 @@ pub(super) mod tests {
             actions: Mutex::new(()),
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::immediate(),
+            primary_return: primary_return::Intent::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),

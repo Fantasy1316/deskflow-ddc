@@ -21,6 +21,42 @@ struct Manifest {
     upstream_archive_sha256: String,
     #[serde(default)]
     patch_sha256: Option<String>,
+    #[serde(default)]
+    provider_binary: Option<String>,
+    #[serde(default)]
+    provider_sha256: Option<String>,
+}
+pub fn pointer_routing(resources: &Path) -> bool {
+    fs::read(resources.join("deskflow/manifest.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|m| m["pointerRouting"] == 1)
+}
+
+/// The Windows provider may use a patched core in its own dependency folder.
+/// The privileged receiver continues to use the separately pinned upstream
+/// payload: no new untrusted binary is admitted to the service allowlist.
+pub fn install_provider(resources: &Path, data: &Path) -> Result<PathBuf> {
+    let official = install(resources, data)?;
+    let m: Manifest = serde_json::from_slice(&fs::read(resources.join("deskflow/manifest.json"))?)?;
+    match (m.provider_binary, m.provider_sha256) {
+        (None, None) => Ok(official),
+        (Some(path), Some(expected)) => {
+            ensure!(
+                relative(Path::new(&path)) && crate::model::valid_fingerprint(&expected),
+                "内置主控引擎清单无效"
+            );
+            // Locate the same archive extraction root used by install().
+            let mut root = official;
+            for _ in Path::new(&m.binary).components() {
+                root.pop();
+            }
+            let provider = root.join(path);
+            ensure!(digest(&provider)? == expected, "内置主控引擎校验失败");
+            Ok(provider)
+        }
+        _ => anyhow::bail!("内置主控引擎清单不完整"),
+    }
 }
 fn digest(path: &Path) -> Result<String> {
     let mut f = File::open(path)?;
@@ -100,14 +136,25 @@ pub fn install(resources: &Path, data: &Path) -> Result<PathBuf> {
             "内置引擎补丁校验值无效"
         );
     }
+    if let Some(provider) = &manifest.provider_sha256 {
+        ensure!(
+            crate::model::valid_fingerprint(provider),
+            "内置主控引擎校验值无效"
+        );
+    }
     let destination = data.join("engine").join(format!(
-        "{}-{}{}",
+        "{}-{}{}{}",
         manifest.version,
         &manifest.upstream_archive_sha256[..16],
         manifest
             .patch_sha256
             .as_ref()
             .map(|p| format!("-{}-{}-{}", manifest.arch, &p[..16], &manifest.sha256[..16]))
+            .unwrap_or_default(),
+        manifest
+            .provider_sha256
+            .as_ref()
+            .map(|p| format!("-{}", &p[..16]))
             .unwrap_or_default()
     ));
     if !destination.exists() {
@@ -199,6 +246,52 @@ mod tests {
         fs::write(&binary, b"changed").unwrap();
         assert!(install(&resources, &data).is_err());
         assert_eq!(fs::read(binary).unwrap(), b"changed");
+    }
+    #[test]
+    fn provider_selection_is_separate_from_receiver_and_verified_against_its_own_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let resources = fixture(dir.path());
+        let data = dir.path().join("profile");
+        let official = install(&resources, &data).unwrap();
+        assert_eq!(install_provider(&resources, &data).unwrap(), official);
+        let manifest_path = resources.join("deskflow/manifest.json");
+        let mut m: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        let archive = resources.join("deskflow/runtime.tar.gz");
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            File::create(&archive).unwrap(),
+            flate2::Compression::default(),
+        ));
+        for (name, bytes) in [
+            ("runtime/core", &b"test executable"[..]),
+            ("runtime/provider/core", &b"patched provider"[..]),
+        ] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(bytes.len() as u64);
+            h.set_mode(0o755);
+            h.set_cksum();
+            tar.append_data(&mut h, name, bytes).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+        m["archiveSha256"] = digest(&archive).unwrap().into();
+        m["providerBinary"] = "runtime/provider/core".into();
+        m["providerSha256"] = hex::encode(Sha256::digest(b"patched provider")).into();
+        m["pointerRouting"] = 1.into();
+        fs::write(&manifest_path, serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(pointer_routing(&resources));
+        let receiver = install(&resources, &data).unwrap();
+        let provider = install_provider(&resources, &data).unwrap();
+        assert_ne!(receiver, official); // Never reuse an old cache missing the provider.
+        assert_ne!(provider, receiver);
+        assert_eq!(fs::read(receiver).unwrap(), b"test executable");
+        assert_eq!(fs::read(&provider).unwrap(), b"patched provider");
+        fs::write(&provider, b"corrupted").unwrap();
+        assert!(install_provider(&resources, &data).is_err());
+        // A bad provider cannot substitute for or invalidate the official receiver.
+        assert!(install(&resources, &data).is_ok());
+        m["providerBinary"] = "../outside".into();
+        fs::write(&manifest_path, serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(install_provider(&resources, &data).is_err());
     }
     #[test]
     fn rejects_damaged_download_before_extracting() {

@@ -30,6 +30,12 @@ impl Runtime {
         }
         let settings = engine::prepare(&c, &id, peer, &dir, &address.to_string())?;
         let binary = self.binary(&c)?;
+        self.logical_edge.store(
+            c.role == "host"
+                && c.deskflow_path.is_empty()
+                && crate::bundle::pointer_routing(&self.platform.resources),
+            Ordering::Release,
+        );
         let (tx, mut rx) = mpsc::channel(64);
         let (transitions, mut changes) = mpsc::channel(32);
         let starting_at = std::time::Instant::now();
@@ -40,7 +46,7 @@ impl Runtime {
         };
         self.trace(
             "engine.startRequested",
-            json!({"launchMode":launch_mode,"session":link.id}),
+            json!({"launchMode":launch_mode,"session":link.id,"logicalEdge":self.logical_edge.load(Ordering::Acquire)}),
         )
         .await;
         #[cfg(windows)]
@@ -98,6 +104,11 @@ impl Runtime {
                     break;
                 }
                 match event {
+                    engine::Event::PrimaryReturnRequested(provider) => {
+                        // Arm synchronously before consuming the following
+                        // native switch record from the same output stream.
+                        this.request_primary_return(&context, &provider).await;
+                    }
                     engine::Event::ShortcutPressed(provider) => {
                         if this.switch_protection.busy() {
                             this.trace("switch.suppressed", json!({"entry":"nativeShortcut"}))
@@ -164,13 +175,33 @@ impl Runtime {
                                 this.engine_forced_return(&context, change).await;
                             }
                             if let Some(change) = parse_transition(&line) {
+                                let received = std::time::Instant::now();
+                                let generation = context.input_generation.load(Ordering::Acquire);
                                 let _ = this.observed.send((context.id, change.clone()));
+                                if this.primary_return.pending(&context) {
+                                    let state = this.snapshot().await;
+                                    if state
+                                        .peer
+                                        .as_ref()
+                                        .is_some_and(|peer| peer.id == change.from)
+                                        && this
+                                            .observe_primary_return(
+                                                &context, &change, generation, received, &state,
+                                            )
+                                            .await
+                                    {
+                                        // A slow display operation must not delay
+                                        // confirming that native input is local.
+                                        continue;
+                                    }
+                                }
+                                #[cfg(feature = "pointer-trace")]
+                                crate::pointer_trace::mark(
+                                    "engine.transitionReceived",
+                                    json!({"session":context.id,"from":change.from,"to":change.to,"position":change.position}),
+                                );
                                 if transitions
-                                    .try_send((
-                                        context.input_generation.load(Ordering::Acquire),
-                                        std::time::Instant::now(),
-                                        change,
-                                    ))
+                                    .try_send((generation, received, change))
                                     .is_err()
                                 {
                                     context.session.close();

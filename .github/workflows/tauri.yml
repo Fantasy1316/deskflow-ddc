@@ -1,46 +1,13 @@
-name: Tauri Build
+name: Windows Provider Test Build
 on:
   workflow_dispatch:
-  push:
-    branches: ['main', 'upgrade/tauri-v0.2']
-    tags: ['v0.2.*', 'v0.3.*']
-  pull_request:
-    paths:
-      [
-        'src/**',
-        'src-tauri/**',
-        'native/**',
-        'scripts/**',
-        'package.json',
-        'pnpm-lock.yaml',
-        '.github/workflows/tauri.yml',
-        'resources/**',
-        'tests/**',
-        'tsconfig*.json',
-        'vite.config.ts',
-        'pnpm-workspace.yaml',
-      ]
 permissions:
   contents: read
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            bundle: app
-            name: macos-arm64
-          - os: macos-15-intel
-            bundle: app
-            name: macos-x86_64
-          - os: windows-latest
-            bundle: nsis
-            name: windows-x64
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      # Keep Tauri's official source and hash checks, but request fresh release redirects.
       TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE: https://github.com/<owner>/<repo>/releases/download/<version>/<asset>?deskflow-ddc-ci=${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
@@ -56,42 +23,29 @@ jobs:
           workspaces: src-tauri
           cache-on-failure: true
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache/restore@v4
-        id: engine-cache
+      - uses: actions/cache@v4
         with:
           path: .engine-cache
-          key: engine-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**', 'scripts/prepare-windows-bundler.mjs', 'scripts/download-verified.mjs') }}
-      - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
-      - if: runner.os == 'macOS'
-        uses: jurplel/install-qt-action@v4
+          key: engine-provider-${{ runner.os }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**') }}
+      - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
           cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
       - run: pnpm prepare:engine
-      - if: runner.os == 'Windows'
-        run: node scripts/prepare-windows-bundler.mjs
-      - uses: actions/cache/save@v4
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        with:
-          path: .engine-cache
-          key: ${{ steps.engine-cache.outputs.cache-primary-key }}
+      - run: node scripts/prepare-windows-bundler.mjs
       - run: pnpm typecheck
       - run: pnpm build:web
       - run: pnpm test
-      - if: runner.os == 'macOS'
-        run: pnpm test:native
-      - if: runner.os == 'Windows'
-        run: node scripts/test-windows-native.mjs
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime -- --ignored
-      - run: pnpm build:tauri --bundles ${{ matrix.bundle }}
-      - if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent 'src-tauri/target/release/bundle/macos/Deskflow DDC.app' 'Deskflow-DDC-${{ matrix.name }}.zip'
+      - run: node scripts/test-windows-native.mjs
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --features pointer-trace -- --test-threads=1
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime --features pointer-trace -- --ignored
+      - run: pnpm build:tauri --config tauri.test.json --features pointer-trace --bundles nsis -- --locked
+      - run: node scripts/package-provider-test.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: deskflow-ddc-${{ matrix.name }}
-          path: |
-            Deskflow-DDC-*.zip
-            src-tauri/target/release/bundle/nsis/*.exe
+          name: deskflow-ddc-windows-provider-test
+          path: test-packages/*
           if-no-files-found: error
           retention-days: 7

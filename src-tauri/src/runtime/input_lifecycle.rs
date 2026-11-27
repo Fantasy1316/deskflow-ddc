@@ -1,7 +1,16 @@
 use super::*;
 
 impl Runtime {
-    fn fail_input_waiters(&self, link: &Link, state: &Snapshot) {
+    pub(super) fn uses_logical_edge(&self, s: &Snapshot) -> bool {
+        self.logical_edge.load(Ordering::Acquire)
+            && s.config.role == "host"
+            && s.config.deskflow_path.is_empty()
+            && s.session_layout
+                .as_ref()
+                .is_some_and(|l| l.video == "manual")
+            && s.peer.as_ref().is_some_and(|p| !p.retained_display)
+    }
+    pub(super) fn fail_input_waiters(&self, link: &Link, state: &Snapshot) {
         for target in [
             Some(state.device_id.clone()),
             state.peer.as_ref().map(|p| p.id.clone()),
@@ -89,12 +98,18 @@ impl Runtime {
         self.write_primary_route(&json!({"schema":1,"enabled":false}))
     }
     pub(super) fn update_primary_route(&self, s: &Snapshot) -> Result<()> {
-        let route = if cfg!(target_os = "macos")
+        let route = if (cfg!(target_os = "macos") || cfg!(windows))
             && s.config.role == "host"
             && s.config.deskflow_path.is_empty()
+            && s.running
             && s.connected
             && s.engine == "ready"
+            && !self
+                .primary_return
+                .active(self.active_session.load(Ordering::Acquire))
             && !self.command_pending.load(Ordering::Acquire)
+            && self.system_events.ready()
+            && *self.topology_ready.borrow()
             && keep_mode(s)
             && s.display_status != "uncertain"
             && s.peer
@@ -103,7 +118,8 @@ impl Runtime {
         {
             pointer::selected(&s.cursor_displays, &s.config.retained_display_id).map(|panel| {
                 json!({"schema":1,"enabled":true,"displayId":panel.id,"bounds":panel.bounds,
-                    "side":local_side(s),"peer":format!("sb-{}",s.peer.as_ref().unwrap().id)})
+                    "side":local_side(s),"peer":format!("sb-{}",s.peer.as_ref().unwrap().id),
+                    "logicalEdge": self.uses_logical_edge(s)})
             })
         } else {
             None
@@ -111,7 +127,7 @@ impl Runtime {
         self.write_primary_route(&route.unwrap_or_else(|| json!({"schema":1,"enabled":false})))
     }
     fn write_primary_route(&self, value: &Value) -> Result<()> {
-        if !cfg!(target_os = "macos") {
+        if !(cfg!(target_os = "macos") || cfg!(windows)) {
             return Ok(());
         }
         let file = self.directory.join("deskflow/primary-route.json");
@@ -367,6 +383,73 @@ mod tests {
             rt.command_pending.store(false, Ordering::Release);
         }
         remote.close();
+    }
+
+    #[tokio::test]
+    async fn patched_provider_routes_physical_edges_in_manual_and_keep_but_not_follow_or_uncertain()
+    {
+        for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
+            let dir = tempfile::tempdir().unwrap();
+            let (rt, remote) = setup(dir.path(), "host", method, "manual").await;
+            rt.logical_edge.store(true, Ordering::Release);
+            let read = || {
+                serde_json::from_slice::<Value>(
+                    &std::fs::read(dir.path().join("deskflow/primary-route.json")).unwrap(),
+                )
+                .unwrap()
+            };
+            for video in ["manual", "keep", "follow"] {
+                let mut state = rt.snapshot().await;
+                state.session_layout.as_mut().unwrap().video = video.into();
+                rt.update_primary_route(&state).unwrap();
+                assert_eq!(read()["enabled"], video != "follow");
+                if video != "follow" {
+                    assert_eq!(read()["logicalEdge"], video == "manual");
+                }
+            }
+            rt.command_pending.store(true, Ordering::Release);
+            rt.update_primary_route(&rt.snapshot().await).unwrap();
+            assert_eq!(read()["enabled"], false);
+            rt.command_pending.store(false, Ordering::Release);
+            rt.topology_ready.send_replace(false);
+            rt.update_primary_route(&rt.snapshot().await).unwrap();
+            assert_eq!(read()["enabled"], false);
+            rt.topology_ready.send_replace(true);
+            let state = rt.snapshot().await;
+            rt.update_primary_route(&state).unwrap();
+            assert_eq!(read()["enabled"], true);
+            // The helper path doesn't exist in this fixture; any legacy warp,
+            // hotkey, or post-entry receiver positioning would fail this call.
+            let target = state.peer.unwrap().id;
+            rt.inner.lock().await.state.active_device_id = Some(state.device_id.clone());
+            let link = rt.link.lock().await.clone().unwrap();
+            let observing = rt.clone();
+            let context = link.clone();
+            let destination = target.clone();
+            let source = state.device_id;
+            let observer = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                observing
+                    .observe_transition(
+                        &context,
+                        Transition {
+                            from: source,
+                            to: destination,
+                            position: Some(Point { x: 2., y: 500. }),
+                        },
+                    )
+                    .await;
+            });
+            rt.keyboard_switch(&link, target.clone(), Some(0.5))
+                .await
+                .unwrap();
+            observer.await.unwrap();
+            assert_eq!(
+                rt.snapshot().await.active_device_id.as_deref(),
+                Some(target.as_str())
+            );
+            remote.close();
+        }
     }
 
     #[tokio::test]

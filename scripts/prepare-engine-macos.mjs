@@ -19,6 +19,7 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
     'scripts/prepare-engine-macos.mjs',
     'resources/vendor/deskflow/primary-entry.h',
     'resources/vendor/deskflow/primary-route.h',
+    'resources/vendor/deskflow/windows-motion.h',
   ]
   const patchSha256 = createHash('sha256')
     .update(Buffer.concat(files.map((name) => readFileSync(join(root, name)))))
@@ -164,7 +165,7 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
   )
   writeFileSync(
     join(target, 'ddc-patches/README.txt'),
-    'Modified Deskflow core: primary entry mapping, ordered primary cursor capture, unchanged-option reload suppression, transport diagnostics.\n' +
+    'Modified Deskflow core: logical visible-panel edge entry, primary entry mapping, ordered primary cursor capture, unchanged-option reload suppression, transport diagnostics.\n' +
       'Build recipe and all changed headers/scripts are included here. Original source, Qt 6.8.3 source and OpenSSL source are alongside this directory.\n' +
       'Reproduce from the project source with Node.js, CMake, Ninja, the Qt 6.8.3 macOS SDK and pnpm prepare:engine.\n' +
       'Qt is dynamically linked; its libraries may be replaced in the private engine cache.\n',

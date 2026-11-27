@@ -149,6 +149,12 @@ impl Runtime {
     pub fn ensure_switch_available_at(&self, received: Instant) -> Result<()> {
         self.ensure_system_awake()?;
         ensure!(
+            !self
+                .primary_return
+                .active(self.active_session.load(Ordering::Acquire)),
+            "正在返回主控，请稍后重试"
+        );
+        ensure!(
             !self.switch_protection.blocks(received),
             "正在切换或等待显示器稳定，请稍后重试"
         );

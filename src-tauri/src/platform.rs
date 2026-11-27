@@ -366,6 +366,11 @@ impl Platform {
     }
     pub async fn point(&self, x: f64, y: f64) -> Result<()> {
         ensure!(x.is_finite() && y.is_finite(), "坐标无效");
+        #[cfg(feature = "pointer-trace")]
+        crate::pointer_trace::mark(
+            "helper.positionRequested",
+            serde_json::json!({"requested":{"x":x,"y":y},"before":crate::pointer::cursor().ok()}),
+        );
         if platform() == "win32" {
             self.win(
                 "pointer",
@@ -379,6 +384,11 @@ impl Platform {
             )
             .await?;
         }
+        #[cfg(feature = "pointer-trace")]
+        crate::pointer_trace::mark(
+            "helper.positionReturned",
+            serde_json::json!({"requested":{"x":x,"y":y},"after":crate::pointer::cursor().ok()}),
+        );
         Ok(())
     }
     #[cfg(target_os = "macos")]
@@ -416,7 +426,18 @@ impl Platform {
     pub(crate) async fn return_point(&self, point: crate::pointer::Point) -> Result<()> {
         #[cfg(not(test))]
         {
-            crate::pointer::mac::point(point)
+            #[cfg(feature = "pointer-trace")]
+            crate::pointer_trace::mark(
+                "native.positionRequested",
+                serde_json::json!({"requested":point,"before":crate::pointer::cursor().ok()}),
+            );
+            let result = crate::pointer::mac::point(point);
+            #[cfg(feature = "pointer-trace")]
+            crate::pointer_trace::mark(
+                "native.positionReturned",
+                serde_json::json!({"requested":point,"after":crate::pointer::cursor().ok(),"accepted":result.is_ok()}),
+            );
+            result
         }
         #[cfg(test)]
         {

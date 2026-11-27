@@ -21,9 +21,13 @@ pub enum Event {
     Ipc(String),
     Exited(String),
     ShortcutPressed(String),
+    PrimaryReturnRequested(String),
 }
 pub fn bundled_binary(resources: &Path, directory: &Path) -> Result<PathBuf> {
     crate::bundle::install(resources, directory)
+}
+pub fn bundled_provider(resources: &Path, directory: &Path) -> Result<PathBuf> {
+    crate::bundle::install_provider(resources, directory)
 }
 pub fn identity(dir: &Path) -> Result<String> {
     let path = dir.join("identity.pem");
@@ -129,7 +133,9 @@ fn server_config_for_platform(
         text += &format!("\tkeystroke({}) = switchToNextScreen\n", chord(&c.shortcut));
     }
     text += &format!(
-        "\tkeystroke({}) = switchToScreen(sb-{host})\n",
+        // Keep the native return even if the application is busy. The first
+        // action is a primary-only notification, not a key sent to the peer.
+        "\tkeystroke({}) = keyDown(F23,sb-{host}), switchToScreen(sb-{host}); keyUp(F23,sb-{host})\n",
         chord("control+alt+Escape")
     );
     let (to_host, to_peer) = transfer_shortcuts(platform);
@@ -144,11 +150,11 @@ fn server_config_for_platform(
     text += "end\n";
     Ok(text)
 }
-fn shortcut_marker(line: &str) -> Option<&str> {
+fn shortcut_marker<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let (_, message) = line.split_once("VERBOSE: ")?;
     let host = message
         .trim_end()
-        .strip_prefix("hotkey: keyDown(F24,:sb-")?
+        .strip_prefix(&format!("hotkey: keyDown({key},:sb-"))?
         .strip_suffix(":)")?;
     uuid::Uuid::parse_str(host).ok()?;
     Some(host)
@@ -159,12 +165,13 @@ pub(crate) fn is_input_entry(line: &str) -> bool {
 }
 pub(crate) fn is_transport_diagnostic(line: &str) -> bool {
     line.split_once("INFO: ").is_some_and(|(_, message)| {
-        matches!(
-            message.trim(),
-            "ddc transport heartbeat received"
-                | "ddc transport heartbeat queued"
-                | "ddc primary entry mapped"
-        )
+        message.trim().starts_with("ddc logical edge entered at ")
+            || matches!(
+                message.trim(),
+                "ddc transport heartbeat received"
+                    | "ddc transport heartbeat queued"
+                    | "ddc primary entry mapped"
+            )
     })
 }
 pub(crate) fn is_socket_failure(line: &str) -> bool {
@@ -180,13 +187,16 @@ pub(crate) fn is_socket_failure(line: &str) -> bool {
     .any(|message| lower.contains(message))
 }
 fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
+    if let Some(host) = shortcut_marker(&line, "F23") {
+        return Some(Event::PrimaryReturnRequested(host.into()));
+    }
     if native_shortcut {
-        if let Some(host) = shortcut_marker(&line) {
+        if let Some(host) = shortcut_marker(&line, "F24") {
             return Some(Event::ShortcutPressed(host.into()));
         }
     }
     // Never publish/persist verbose key/mouse/clipboard traces. Only the fixed
-    // action above leaves the stdout drain, carrying only the provider ID.
+    // actions above leave the stdout drain, carrying only the provider ID.
     (!line.contains("DEBUG")
         && !line.contains("VERBOSE")
         && !line.to_lowercase().contains("clipboard"))
@@ -299,7 +309,7 @@ pub fn prepare(
         &root.join("server.conf"),
         server_config(c, local, &peer.id.to_string(), peer.retained_display)?.as_bytes(),
     )?;
-    let log_level = if provider_shortcut(c, crate::model::platform()) {
+    let log_level = if crate::pointer_trace::ENABLED || c.role == "host" {
         "VERBOSE"
     } else {
         "INFO"
@@ -454,7 +464,7 @@ impl Engine {
         if cfg!(unix) {
             command.env("TMPDIR", format!("{}/", temp.display()));
         }
-        if cfg!(target_os = "macos") && c.role == "host" {
+        if (cfg!(target_os = "macos") || cfg!(windows)) && c.role == "host" {
             // Recreated for every launch; never consume a previous session's route.
             atomic_write(
                 &dir.join("deskflow/primary-route.json"),
@@ -531,6 +541,11 @@ impl Engine {
                 );
                 use futures_util::StreamExt;
                 while let Some(Ok(line)) = framed.next().await {
+                    // Diagnostic motion bypasses control-event queues and disk.
+                    // The bounded collector is drained by a separate task.
+                    if crate::pointer_trace::engine_line(Some(pid), &line) {
+                        continue;
+                    }
                     #[cfg(unix)]
                     if line.trim_end().ends_with("INFO: reloaded configuration") {
                         reloaded.send_modify(|revision| *revision = revision.wrapping_add(1));
@@ -935,7 +950,7 @@ mod tests {
                     }
                     // Recovery and user-visible shortcuts keep their contracts.
                     assert!(config.contains(&format!(
-                        "keystroke(control+alt+Escape) = switchToScreen(sb-{host})"
+                        "keystroke(control+alt+Escape) = keyDown(F23,sb-{host}), switchToScreen(sb-{host}); keyUp(F23,sb-{host})"
                     )));
                     assert!(!config.contains("keystroke(Shift"));
                 }
@@ -1012,7 +1027,6 @@ mod tests {
         assert!(output_event(marker, false).is_none());
         for message in [
             format!("VERBOSE: hotkey: keyUp(F24,:sb-{host}:)"),
-            format!("VERBOSE: hotkey: keyDown(F23,:sb-{host}:)"),
             format!("VERBOSE: hotkey: keyDown(F24,:sb-{host}:sb-other:)"),
             "VERBOSE: hotkey: keyDown(F24,:sb-invalid:)".into(),
             "VERBOSE: onKeyDown id=65 mask=0x0000 button=0x001e lang=en".into(),
@@ -1024,6 +1038,40 @@ mod tests {
             output_event("INFO: connected".into(), true),
             Some(Event::Output(_))
         ));
+    }
+    #[test]
+    fn primary_return_marker_is_recognized_in_all_modes_without_publishing_raw_input() {
+        let host = uuid::Uuid::new_v4().to_string();
+        for observing_video in [false, true] {
+            assert!(matches!(output_event(
+                format!("VERBOSE: hotkey: keyDown(F23,:sb-{host}:)"), observing_video),
+                Some(Event::PrimaryReturnRequested(id)) if id == host));
+            for message in [
+                format!("VERBOSE: hotkey: keyUp(F23,:sb-{host}:)"),
+                format!("VERBOSE: hotkey: keyDown(F23,:sb-{host}:sb-other:)"),
+                "VERBOSE: hotkey: keyDown(F23,:sb-invalid:)".into(),
+                "VERBOSE: onKeyDown id=65 mask=0x0000 button=0x001e lang=en".into(),
+            ] {
+                assert!(output_event(message, observing_video).is_none());
+            }
+        }
+        let peer = uuid::Uuid::new_v4().to_string();
+        for platform in ["win32", "darwin", "linux"] {
+            for mode in ["manual", "keep", "follow"] {
+                let c = Config {
+                    cross_screen_video: mode.into(),
+                    layout_side: "right".into(),
+                    ..Config::default()
+                };
+                let text = server_config_for_platform(&c, &host, &peer, false, platform).unwrap();
+                let chord = if platform == "darwin" {
+                    "control+super+Escape"
+                } else {
+                    "control+alt+Escape"
+                };
+                assert!(text.contains(&format!("keystroke({chord}) = keyDown(F23,sb-{host}), switchToScreen(sb-{host}); keyUp(F23,sb-{host})")));
+            }
+        }
     }
     #[test]
     fn input_transport_metadata_is_allowlisted_without_key_mouse_or_clipboard_data() {

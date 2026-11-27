@@ -1,5 +1,6 @@
 import { prepareMacCore } from './prepare-engine-macos.mjs'
 import { prepareLinux } from './prepare-engine-linux.mjs'
+import { prepareWindowsProvider } from './prepare-engine-windows.mjs'
 import { downloadVerified } from './download-verified.mjs'
 import { macArchitecture, verifyMacArchitecture } from './macos-architecture.mjs'
 import { execFileSync } from 'node:child_process'
@@ -85,6 +86,7 @@ try {
   rmSync(target, { recursive: true, force: true })
   mkdirSync(target)
   let patched = null
+  let provider = null
   if (platform === 'darwin') {
     if (process.platform !== 'darwin')
       throw new Error('macOS engine preparation requires a macOS build host')
@@ -114,10 +116,12 @@ try {
       )
     } else execFileSync('unzip', ['-q', archive, '-d', join(staging, 'content')])
     cpSync(join(staging, 'content'), join(target, 'runtime'), { recursive: true })
+    provider = prepareWindowsProvider({ root, cache, source, sourceRevision, target, digest })
   }
   function findBinary(directory, prefix = '') {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const relative = join(prefix, entry.name)
+      if (relative.replaceAll('\\', '/') === 'runtime/provider') continue
       if (
         entry.isFile() &&
         entry.name === (platform === 'darwin' ? 'deskflow-core' : 'deskflow-core.exe')
@@ -166,8 +170,10 @@ try {
               patchSha256: patched.patchSha256,
               qtVersion: patched.qtVersion,
               opensslVersion: patched.opensslVersion,
+              pointerRouting: 1,
             }
           : {}),
+        ...(provider || {}),
       },
       null,
       2,

@@ -70,7 +70,12 @@ impl Launch {
         };
         // No arbitrary executable, command, path, server configuration or INI
         // text is accepted from the unprivileged process.
-        Ok(format!("[core]\ncomputerName=sb-{}\ncoreMode=1\nprocessMode=1\nport={}\npreventSleep=false\n[security]\ntlsEnabled=true\ncheckPeerFingerprints=true\ncertificate=\"{cert}\"\n[client]\nremoteHost={address}\n[log]\nlevel=INFO\ntoFile=false\n[computer_sb-{}]\nname=sb-{}\n[computer_sb-{}]\nname=sb-{}\nmodifierCtrl={ctrl}\nmodifierSuper={super_key}\n", self.local, self.port, self.host, self.host, self.local, self.local))
+        let level = if crate::pointer_trace::ENABLED {
+            "VERBOSE"
+        } else {
+            "INFO"
+        };
+        Ok(format!("[core]\ncomputerName=sb-{}\ncoreMode=1\nprocessMode=1\nport={}\npreventSleep=false\n[security]\ntlsEnabled=true\ncheckPeerFingerprints=true\ncertificate=\"{cert}\"\n[client]\nremoteHost={address}\n[log]\nlevel={level}\ntoFile=false\n[computer_sb-{}]\nname=sb-{}\n[computer_sb-{}]\nname=sb-{}\nmodifierCtrl={ctrl}\nmodifierSuper={super_key}\n", self.local, self.port, self.host, self.host, self.local, self.local))
     }
 }
 #[derive(Serialize, Deserialize)]

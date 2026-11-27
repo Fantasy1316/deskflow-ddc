@@ -1,0 +1,116 @@
+// Build only the unprivileged provider core. The receiver/service keeps the
+// official payload and its compile-time DLL/binary allowlist unchanged.
+import { execFileSync } from 'node:child_process'
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs'
+import { createHash } from 'node:crypto'
+import { join, resolve } from 'node:path'
+import { patchEngine } from './patch-engine.mjs'
+import { downloadVerified } from './download-verified.mjs'
+
+export function prepareWindowsProvider({ root, cache, source, sourceRevision, target, digest }) {
+  if (process.platform !== 'win32')
+    throw new Error('The patched Windows provider must be built on Windows with MSVC and Qt 6.8.3.')
+  const recipe = [
+    'scripts/patch-engine.mjs',
+    'scripts/prepare-engine-windows.mjs',
+    'resources/vendor/deskflow/primary-entry.h',
+    'resources/vendor/deskflow/primary-route.h',
+    'resources/vendor/deskflow/windows-motion.h',
+  ]
+  const patchSha256 = createHash('sha256')
+    .update(Buffer.concat(recipe.map((name) => readFileSync(join(root, name)))))
+    .digest('hex')
+  const run = (tool, args, options = {}) =>
+    execFileSync(tool, args, { stdio: 'inherit', ...options })
+  const query = (key) => execFileSync('qmake', ['-query', key], { encoding: 'utf8' }).trim()
+  if (query('QT_VERSION') !== '6.8.3') throw new Error('Pinned Windows provider requires Qt 6.8.3')
+  const qt = query('QT_INSTALL_PREFIX')
+  const vcpkg = process.env.VCPKG_INSTALLATION_ROOT || process.env.VCPKG_ROOT
+  if (!vcpkg || !existsSync(join(vcpkg, 'scripts/buildsystems/vcpkg.cmake')))
+    throw new Error('VCPKG_INSTALLATION_ROOT must point to the Windows vcpkg installation')
+  // CMake generates the upstream manifest with its pinned vcpkg baseline;
+  // x64-windows-static-md supplies static OpenSSL with the Qt/MSVC runtime.
+  const buildRoot = join(cache, `windows-provider-${patchSha256.slice(0, 16)}`)
+  mkdirSync(buildRoot, { recursive: true })
+  const directory = join(buildRoot, `deskflow-${sourceRevision}`)
+  rmSync(directory, { recursive: true, force: true })
+  run('tar', ['-xzf', source, '-C', buildRoot])
+  patchEngine(directory, root)
+  const build = join(buildRoot, 'build')
+  run('cmake', [
+    '-S',
+    directory,
+    '-B',
+    build,
+    '-G',
+    'Ninja',
+    '-DCMAKE_BUILD_TYPE=Release',
+    '-DCMAKE_CXX_FLAGS=/DNOMINMAX',
+    '-DBUILD_TESTS=OFF',
+    '-DBUILD_INSTALLER=OFF',
+    '-DVCPKG_QT=OFF',
+    '-DVCPKG_TARGET_TRIPLET=x64-windows-static-md',
+    `-DCMAKE_TOOLCHAIN_FILE=${join(vcpkg, 'scripts/buildsystems/vcpkg.cmake')}`,
+    `-DCMAKE_PREFIX_PATH=${qt}`,
+  ])
+  run('cmake', ['--build', build, '--target', 'deskflow-core', '--parallel', '4'])
+  const provider = join(target, 'runtime/provider')
+  mkdirSync(provider, { recursive: true })
+  for (const file of readdirSync(join(build, 'bin'))) {
+    if (file === 'deskflow-core.exe' || file.endsWith('.dll'))
+      copyFileSync(join(build, 'bin', file), join(provider, file))
+  }
+  const binary = join(provider, 'deskflow-core.exe')
+  run(join(qt, 'bin/windeployqt.exe'), [
+    '--release',
+    '--no-translations',
+    '--compiler-runtime',
+    binary,
+  ])
+  const version = execFileSync(binary, ['--version'], { encoding: 'utf8' })
+  if (!version.includes('1.27.0')) throw new Error(`Unexpected provider version: ${version}`)
+  const patches = join(target, 'ddc-patches')
+  mkdirSync(patches, { recursive: true })
+  for (const file of recipe) copyFileSync(join(root, file), join(patches, file.split('/').pop()))
+  copyFileSync(join(root, 'scripts/download-verified.mjs'), join(patches, 'download-verified.mjs'))
+  const qtSource = downloadVerified({
+    cache,
+    name: 'qtbase-everywhere-src-6.8.3.tar.xz',
+    url: 'https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz',
+    sha256: '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80',
+  })
+  copyFileSync(qtSource, join(target, 'qtbase-everywhere-src-6.8.3.tar.xz'))
+  run('tar', ['-xJf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'])
+  cpSync(
+    join(buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'),
+    join(target, 'licenses/provider-qt'),
+    { recursive: true },
+  )
+  // Include the exact vcpkg manifest/port recipe and downloaded OpenSSL source.
+  cpSync(join(directory, 'vcpkg.json'), join(patches, 'vcpkg.json'))
+  const downloads = process.env.VCPKG_DOWNLOADS || join(vcpkg, 'downloads')
+  const openssl = readdirSync(downloads).filter(
+    (name) => /^openssl-openssl-.*\.tar\.gz$/.test(name) || /^openssl-\d.*\.tar\.gz$/.test(name),
+  )
+  if (openssl.length === 0) throw new Error('OpenSSL source archive missing from vcpkg downloads')
+  for (const file of openssl) copyFileSync(join(downloads, file), join(target, file))
+  const installed = join(build, 'vcpkg_installed/x64-windows-static-md/share/openssl')
+  if (existsSync(installed))
+    cpSync(installed, join(target, 'licenses/provider-openssl'), { recursive: true })
+  return {
+    providerBinary: 'runtime/provider/deskflow-core.exe',
+    providerSha256: digest(binary),
+    pointerRouting: 1,
+    patchSha256,
+    providerQtVersion: '6.8.3',
+    providerRecipe: recipe.map((name) => [name, digest(resolve(root, name))]),
+  }
+}

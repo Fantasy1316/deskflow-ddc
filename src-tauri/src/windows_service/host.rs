@@ -414,6 +414,8 @@ impl Process {
                 let mut file = file;
                 let mut data = [0u8; 4096];
                 let mut line = Vec::new();
+                let mut pointer_count = 0u32;
+                let mut pointer_last = std::time::Instant::now();
                 while let Ok(n) = file.read(&mut data) {
                     if n == 0 {
                         break;
@@ -422,7 +424,18 @@ impl Process {
                         if *b == b'\n' {
                             let text = String::from_utf8_lossy(&line).trim().to_owned();
                             line.clear();
-                            if !text.contains("clipboard")
+                            if crate::pointer_trace::is_motion(&text) {
+                                // Keep diagnostic output best-effort and leave
+                                // room for ordinary lifecycle/error messages.
+                                if tx.capacity() > 16
+                                    && (pointer_count < 32
+                                        || pointer_last.elapsed() >= Duration::from_millis(4))
+                                {
+                                    let _ = tx.try_send(text);
+                                    pointer_count = pointer_count.saturating_add(1);
+                                    pointer_last = std::time::Instant::now();
+                                }
+                            } else if !text.contains("clipboard")
                                 && !text.contains("DEBUG")
                                 && !text.contains("VERBOSE")
                             {

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 if (process.platform !== 'win32') throw new Error('Run this native test on Windows.')
+// Execute the actual pinned C++ patch fixtures on the native Windows compiler.
+execFileSync(process.execPath, ['--test', 'scripts/engine-patch.test.mjs'], { stdio: 'inherit' })
 const bridge = readFileSync('native/windows/monitor.ps1', 'utf8')
 if (/[^\x00-\x7f]/.test(bridge) && !bridge.startsWith('\uFEFF'))
   throw new Error('Windows PowerShell requires a UTF-8 BOM for this bridge.')

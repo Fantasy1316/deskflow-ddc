@@ -10,6 +10,7 @@ pub mod platform;
 // Pure parsers also compile on other hosts for fixture tests.
 pub mod linux;
 pub mod pointer;
+mod pointer_trace;
 pub mod protocol;
 pub mod startup;
 pub mod store;

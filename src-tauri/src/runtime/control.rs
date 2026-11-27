@@ -781,6 +781,9 @@ impl Runtime {
             && self.active_session.load(Ordering::Acquire) == id
     }
     pub(super) async fn cleanup_session(&self, epoch: u64, id: u64) {
+        if self.active_session.load(Ordering::Acquire) == id {
+            let _ = self.disable_primary_route();
+        }
         {
             let mut guard = self.link.lock().await;
             if !self.session_matches(epoch, id) {
@@ -798,6 +801,7 @@ impl Runtime {
         if !self.session_matches(epoch, id) {
             return;
         }
+        let _ = self.disable_primary_route();
         if let Err(error) = self.restore_local_output().await {
             self.log("error", &format!("共享结束后恢复显示输出失败：{error:#}"))
                 .await;

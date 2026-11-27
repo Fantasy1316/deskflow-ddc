@@ -17,25 +17,41 @@ impl Runtime {
             }
         }))
     }
-    async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
+    pub(super) async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
+        self.write_display_retry(link, target, false).await
+    }
+    pub(super) async fn write_primary_recovery_display(
+        &self,
+        link: &Link,
+        target: &str,
+    ) -> Result<()> {
+        self.write_display_retry(link, target, true).await
+    }
+    async fn write_display_retry(&self, link: &Link, target: &str, recovery: bool) -> Result<()> {
+        ensure!(
+            recovery || !self.primary_return.pending(link),
+            "正在返回主控，已取消旧切源"
+        );
+        let generation = link.input_generation.load(Ordering::Acquire);
         let initial = self.snapshot().await;
         // A read reply may be stale, cached or connection-specific. It is not
         // evidence of the physical picture and must not rewrite routing/target.
         ensure!(
-            initial.display_status != "uncertain",
+            recovery || initial.display_status != "uncertain",
             "画面状态不确定，请手动恢复提供端画面并重新开始共享"
         );
         let source = initial
             .display_device_id
-            .as_ref()
+            .as_deref()
+            .or_else(|| recovery.then_some(initial.device_id.as_str()))
             .context("尚未确定外接屏的画面来源")?;
-        let alternate = if source == &initial.device_id {
+        let alternate = if source == initial.device_id {
             initial.peer.as_ref().map(|peer| peer.id.clone())
         } else {
             Some(initial.device_id.clone())
         };
         let first = self.attempt_display_input(link, source, target).await;
-        ensure!(self.current(link), "共享会话已结束");
+        self.ensure_input_generation(link, generation)?;
         let result = if let Some(alternate) = alternate {
             self.trace(
                 if first.is_ok() {
@@ -55,8 +71,9 @@ impl Runtime {
             if first.is_ok() {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            ensure!(self.current(link), "共享会话已结束");
+            self.ensure_input_generation(link, generation)?;
             let second = self.attempt_display_input(link, &alternate, target).await;
+            self.ensure_input_generation(link, generation)?;
             match (first, second) {
                 (Ok(()), _) | (_, Ok(())) => Ok(()),
                 (Err(first), Err(second)) => Err(second)
@@ -67,7 +84,7 @@ impl Runtime {
         };
         // Commit only once: a failed supplementary write must not erase an
         // accepted first command or cause the keyboard to be restored incorrectly.
-        self.finish_display_write(link, target, initial, result)
+        self.finish_display_write(link, generation, target, initial, result)
             .await
     }
     async fn send_display_input(&self, link: &Link, source: &str, target: &str) -> Result<Value> {
@@ -168,12 +185,13 @@ impl Runtime {
     async fn finish_display_write(
         &self,
         link: &Link,
+        generation: u64,
         target: &str,
         before: Snapshot,
         result: Result<()>,
     ) -> Result<()> {
         let mut i = self.inner.lock().await;
-        ensure!(self.current(link), "共享会话已结束");
+        self.ensure_input_generation(link, generation)?;
         i.state.display_source = None;
         match result {
             Ok(()) => {
@@ -229,6 +247,27 @@ impl Runtime {
             || ![s.device_id.as_str(), peer.id.as_str()].contains(&change.to.as_str())
             || change.from == change.to
         {
+            return;
+        }
+        if self
+            .observe_primary_return(link, &change, generation, received, &s)
+            .await
+        {
+            return;
+        }
+        if self
+            .primary_return
+            .blocks_transition(link, generation, received)
+        {
+            // An edge queued after the recovery chord must not take input away
+            // again while output restoration is still pending.
+            if change.to != s.device_id {
+                let returned = self.inject_wait(link, &s.device_id).await.is_ok();
+                if self.ensure_input_generation(link, generation).is_ok() {
+                    self.inner.lock().await.state.active_device_id =
+                        returned.then(|| s.device_id.clone());
+                }
+            }
             return;
         }
         if s.active_device_id.as_ref() == Some(&change.to) {
@@ -329,6 +368,9 @@ impl Runtime {
         } else {
             Some(change.to.clone())
         };
+        if self.ensure_input_generation(link, generation).is_err() {
+            return;
+        }
         {
             let mut i = self.inner.lock().await;
             if !self.current(link) || link.input_generation.load(Ordering::Acquire) != generation {
@@ -391,6 +433,7 @@ impl Runtime {
     }
     pub(super) async fn inject_wait(&self, link: &Link, target: &str) -> Result<()> {
         ensure!(self.current(link), "共享会话已结束");
+        let generation = link.input_generation.load(Ordering::Acquire);
         let mut observed = self.observed.subscribe();
         let host = self.snapshot().await.device_id == target;
         ensure!(self.current(link), "共享会话已结束");
@@ -399,6 +442,7 @@ impl Runtime {
             loop {
                 let (session, change) = observed.recv().await?;
                 if session == link.id && change.to == target {
+                    self.ensure_input_generation(link, generation)?;
                     return Ok::<_, anyhow::Error>(());
                 }
             }
@@ -409,12 +453,21 @@ impl Runtime {
         }
     }
     async fn post_input_switch(&self, link: &Link, target: &str, host: bool) -> Result<()> {
+        let generation = link.input_generation.load(Ordering::Acquire);
+        ensure!(
+            host || !self.primary_return.pending(link),
+            "正在返回主控，已取消旧转移"
+        );
         self.trace(
             "input.injectRequested",
             json!({"session":link.id,"target":target}),
         )
         .await;
-        ensure!(self.current(link), "共享会话已结束");
+        self.ensure_input_generation(link, generation)?;
+        ensure!(
+            host || !self.primary_return.pending(link),
+            "正在返回主控，已取消旧转移"
+        );
         let result = self.platform.inject(host).await;
         self.trace(
             "input.injectReturned",
@@ -425,6 +478,7 @@ impl Runtime {
             }),
         )
         .await;
+        self.ensure_input_generation(link, generation)?;
         result.map(|_| ())
     }
     pub(super) async fn keyboard_switch(
@@ -438,6 +492,10 @@ impl Runtime {
         let effects = self.effects.lock().await;
         ensure!(self.current(link), "共享会话已结束");
         let s = self.snapshot().await;
+        ensure!(
+            !self.primary_return.pending(link),
+            "正在返回主控，请稍后重试"
+        );
         ensure!(
             s.engine == "ready" && (!s.switching || self.switch_protection.settling()),
             "键鼠尚未就绪或正在切换"
@@ -470,6 +528,13 @@ impl Runtime {
         let gated_edge = manual && !retained;
         let native_edge =
             cfg!(target_os = "macos") && gated_edge && cross.is_some() && target != s.device_id;
+        // A patched provider crosses the actual visible seam in its event
+        // queue. Never start the legacy warp/jump path in parallel with it.
+        let logical_edge = self.uses_logical_edge(&s)
+            && keep_mode(&s)
+            && cross.is_some()
+            && target != s.device_id
+            && s.display_device_id.as_ref() == Some(&target);
         if !self.command_pending.load(Ordering::Acquire) && manual {
             ensure!(
                 retained
@@ -490,7 +555,10 @@ impl Runtime {
             if self.command_pending.load(Ordering::Acquire) { self.disable_primary_route()?; }
             let mut completed=self.completed.subscribe();
             ensure!(self.current(link),"共享会话已结束");
-            if native_edge {
+            if logical_edge {
+                // The core handles the physical seam. Only await its real
+                // transition; neither inject a second transfer nor move input.
+            } else if native_edge {
                 #[cfg(target_os = "macos")]
                 self.cross_visible_native_edge(link, &target, cross.unwrap()).await?;
             } else if let Some(position)=cross.filter(|_| !gated_edge && target != s.device_id) {
@@ -512,7 +580,7 @@ impl Runtime {
                 result=tokio::time::timeout(Duration::from_secs(12),wait)=>result.context("未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志")?,
             }?;
             ensure!(link.input_generation.load(Ordering::Acquire) == generation && self.snapshot().await.engine == "ready", "键鼠连接已中断，请等待重新连接");
-            if let Some(position) = cross.filter(|_| gated_edge && !native_edge) {
+            if let Some(position) = cross.filter(|_| gated_edge && !native_edge && !logical_edge) {
                 // This destination has no unconditional native edge. Transfer
                 // only after the visibility check above, then restore its entry
                 // fraction instead of using Deskflow's previous jump position.
@@ -561,6 +629,10 @@ impl Runtime {
         link: &Arc<Link>,
         target: Option<String>,
     ) -> Result<()> {
+        ensure!(
+            !self.primary_return.pending(link),
+            "正在返回主控，请稍后重试"
+        );
         if self.inner.lock().await.state.config.display_method == DisplayMethod::Signal {
             self.remind_signal_source(&self.snapshot().await);
             return self.command_output_switch(link, target).await;
@@ -570,6 +642,7 @@ impl Runtime {
             .try_lock()
             .map_err(|_| anyhow::anyhow!("正在切换，请稍后"))?;
         let protection = self.switch_protection.enter(target.as_deref())?;
+        let generation = link.input_generation.load(Ordering::Acquire);
         ensure!(self.current(link), "共享会话已结束");
         let recovery = self.display_recovery.lock().await.pending();
         if let Some(token) = recovery {
@@ -611,6 +684,7 @@ impl Runtime {
         // An inactive input may not appear in the target's display enumeration.
         // Send the chosen target through the current source instead of vetoing
         // it on enumeration; recovery verifies the result with a fresh readback.
+        self.ensure_input_generation(link, generation)?;
         self.command_pending.store(true, Ordering::Release);
         let result = async {
             self.switch_stage(link, SwitchStage::TransferringInput)
@@ -619,13 +693,14 @@ impl Runtime {
                 .await
                 .context("转移键鼠失败")?;
             let _effects = self.effects.lock().await;
-            ensure!(self.current(link), "共享会话已结束");
+            self.ensure_input_generation(link, generation)?;
             ensure!(
                 self.snapshot().await.active_device_id.as_ref() == Some(&target),
                 "键鼠已发生新的跨屏，请重试"
             );
             self.inner.lock().await.state.switching = true;
             self.switch_stage(link, SwitchStage::WritingInput).await?;
+            self.ensure_input_generation(link, generation)?;
             let result = match self
                 .write_display_with_retry(link, &target)
                 .await
@@ -644,12 +719,14 @@ impl Runtime {
                 .as_ref()
                 .err()
                 .is_some_and(|error| !error.is::<super::display_recovery::ReadbackUnavailable>());
-            if rollback && self.current(link) {
+            if rollback && self.ensure_input_generation(link, generation).is_ok() {
                 if let Some(from) = &s.active_device_id {
                     if from != &target {
                         let restored = self.inject_wait(link, from).await.is_ok();
-                        self.inner.lock().await.state.active_device_id =
-                            restored.then(|| from.clone());
+                        let mut i = self.inner.lock().await;
+                        if self.ensure_input_generation(link, generation).is_ok() {
+                            i.state.active_device_id = restored.then(|| from.clone());
+                        }
                     }
                 }
             }
@@ -657,7 +734,7 @@ impl Runtime {
         }
         .await;
         self.command_pending.store(false, Ordering::Release);
-        if self.current(link) {
+        if self.ensure_input_generation(link, generation).is_ok() {
             self.settle_display(&protection, Some(link), &target, result.is_ok())
                 .await;
         }

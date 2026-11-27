@@ -219,6 +219,10 @@ impl Runtime {
         link: &Arc<Link>,
         requested: Option<String>,
     ) -> Result<()> {
+        ensure!(
+            !self.primary_return.pending(link),
+            "正在返回主控，请稍后重试"
+        );
         let _command = self
             .commands
             .try_lock()
@@ -233,6 +237,7 @@ impl Runtime {
             "刚唤醒或显示连接发生变化，正在恢复输出并重新连接，请稍后重试"
         );
         let target = resolve_target(&s, requested)?;
+        let generation = link.input_generation.load(Ordering::Acquire);
         let protection = self.switch_protection.enter(Some(&target))?;
         let source = if target == s.device_id {
             s.peer.as_ref().unwrap().id.clone()
@@ -251,6 +256,7 @@ impl Runtime {
             prepare_outputs(&target, &source, |device, operation| {
                 let target = target.clone();
                 async move {
+                    self.ensure_input_generation(link, generation)?;
                     let stage = match operation {
                         "enable" => SwitchStage::RestoringTarget,
                         "keyboard" => SwitchStage::TransferringInput,
@@ -258,12 +264,13 @@ impl Runtime {
                         _ => SwitchStage::Committing,
                     };
                     self.switch_stage(link, stage).await?;
+                    self.ensure_input_generation(link, generation)?;
                     let result = if operation == "keyboard" {
                         self.inner.lock().await.state.switching = false;
                         self.keyboard_switch(link, device, None).await
                     } else {
                         let _effects = self.effects.lock().await;
-                        ensure!(self.current(link), "共享会话已结束");
+                        self.ensure_input_generation(link, generation)?;
                         let mut i = self.inner.lock().await;
                         if operation == "disable" || operation == "confirm" {
                             validate_keyboard_owner(&i.state, &target)?;
@@ -272,13 +279,14 @@ impl Runtime {
                         drop(i);
                         self.output_action(link, &device, operation).await
                     };
+                    self.ensure_input_generation(link, generation)?;
                     result.with_context(|| format!("{}失败", stage.label()))
                 }
             })
             .await?;
             {
                 let _effects = self.effects.lock().await;
-                ensure!(self.current(link), "共享会话已结束");
+                self.ensure_input_generation(link, generation)?;
                 let mut i = self.inner.lock().await;
                 record_completed_switch(&mut i.state, &target)?;
                 i.state.switching = false;
@@ -287,20 +295,24 @@ impl Runtime {
             Ok(())
         }
         .await;
-        if result.is_err() && self.current(link) {
+        if result.is_err() && self.ensure_input_generation(link, generation).is_ok() {
             let _ = self.switch_stage(link, SwitchStage::RestoringOutputs).await;
             let restored = self.restore_outputs(link).await;
-            if self.current(link) {
+            if self.ensure_input_generation(link, generation).is_ok() {
                 if let Some(from) = &s.active_device_id {
                     let _effects = self.effects.lock().await;
-                    if self.snapshot().await.active_device_id.as_ref() != Some(from) {
+                    if self.ensure_input_generation(link, generation).is_ok()
+                        && self.snapshot().await.active_device_id.as_ref() != Some(from)
+                    {
                         let restored = self.inject_wait(link, from).await.is_ok();
-                        self.inner.lock().await.state.active_device_id =
-                            restored.then(|| from.clone());
+                        if self.ensure_input_generation(link, generation).is_ok() {
+                            self.inner.lock().await.state.active_device_id =
+                                restored.then(|| from.clone());
+                        }
                     }
                 }
             }
-            if self.current(link) {
+            if self.ensure_input_generation(link, generation).is_ok() {
                 let mut i = self.inner.lock().await;
                 i.state.reset_display();
                 i.state.switching = false;
@@ -319,7 +331,7 @@ impl Runtime {
             }
         }
         self.command_pending.store(false, Ordering::Release);
-        if self.current(link) {
+        if self.ensure_input_generation(link, generation).is_ok() {
             self.settle_display(&protection, Some(link), &target, result.is_ok())
                 .await;
         }

@@ -27,6 +27,11 @@ impl Runtime {
         );
         let side = &s.session_layout.as_ref().context("未设置布局")?.host_side;
         let (inside, exit) = pointer::edge_approach(&s.cursor_displays, side, fraction)?;
+        #[cfg(feature = "pointer-trace")]
+        crate::pointer_trace::mark(
+            "nativeEdge.prepare",
+            json!({"session":link.id,"fraction":fraction,"inside":inside,"exit":exit,"cursor":pointer::cursor().ok()}),
+        );
         let config = engine::visible_edge_config(&s.config, &s.device_id, target, false)?;
         let file = self.directory.join("deskflow/server.conf");
         let original = std::fs::read(&file).context("无法读取引擎布局")?;
@@ -42,9 +47,19 @@ impl Runtime {
             // macOS discards same-position motion. Allow the inward event to
             // reach Deskflow before posting the outward event at the border.
             self.platform.point(inside.x, inside.y).await?;
+            #[cfg(feature = "pointer-trace")]
+            crate::pointer_trace::mark(
+                "nativeEdge.insideReturned",
+                json!({"cursor":pointer::cursor().ok()}),
+            );
             tokio::time::sleep(Duration::from_millis(50)).await;
             ensure!(self.current(link), "共享会话已结束");
             self.platform.point(exit.x, exit.y).await?;
+            #[cfg(feature = "pointer-trace")]
+            crate::pointer_trace::mark(
+                "nativeEdge.exitReturned",
+                json!({"cursor":pointer::cursor().ok()}),
+            );
             let wait = async {
                 loop {
                     let (session, change) = observed.recv().await?;

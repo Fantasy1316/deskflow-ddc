@@ -15,6 +15,8 @@ crate-type = ["rlib"]
 [features]
 default = ["desktop"]
 custom-protocol = ["tauri/custom-protocol"]
+# Explicitly enabled only for local cursor-diagnostic packages.
+pointer-trace = []
 desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-clipboard-manager", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-autostart"]
 
 [build-dependencies]

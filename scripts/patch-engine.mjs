@@ -2,12 +2,12 @@
 import { readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 export function patchEngine(source, root) {
-  const edit = (name, before, after) => {
+  const edit = (name, before, after, count = 1) => {
     const file = join(source, name)
     const text = readFileSync(file, 'utf8')
-    if (text.split(before).length !== 2)
+    if (text.split(before).length !== count + 1)
       throw new Error(`Pinned engine patch context changed: ${name}`)
-    writeFileSync(file, text.replace(before, after))
+    writeFileSync(file, text.replaceAll(before, after))
   }
   for (const [file, target] of [
     ['primary-entry.h', 'DdcPrimaryEntry.h'],
@@ -17,6 +17,134 @@ export function patchEngine(source, root) {
       join(root, 'resources/vendor/deskflow', file),
       join(source, 'src/lib/server', target),
     )
+  copyFileSync(
+    join(root, 'resources/vendor/deskflow/windows-motion.h'),
+    join(source, 'src/lib/platform/DdcWindowsMotion.h'),
+  )
+  edit(
+    'src/lib/platform/MSWindowsHook.cpp',
+    '#include "platform/MSWindowsHook.h"',
+    '#include "platform/MSWindowsHook.h"\n#include "platform/DdcWindowsMotion.h"',
+  )
+  edit(
+    'src/lib/platform/MSWindowsHook.cpp',
+    'static bool mouseHookHandler(WPARAM wParam, int32_t x, int32_t y, int32_t data)',
+    'static bool mouseHookHandler(WPARAM wParam, int32_t x, int32_t y, int32_t data, DWORD time)',
+  )
+  edit(
+    'src/lib/platform/MSWindowsHook.cpp',
+    'mouseHookHandler(wParam, x, y, w)',
+    'mouseHookHandler(wParam, x, y, w, info->time)',
+  )
+  edit(
+    'src/lib/platform/MSWindowsHook.cpp',
+    'PostThreadMessage(g_threadID, DESKFLOW_MSG_MOUSE_MOVE, x, y);',
+    'PostThreadMessage(g_threadID, DESKFLOW_MSG_MOUSE_MOVE,\n' +
+      '          static_cast<WPARAM>(deskflow_ddc::packMotionX(x, time)), y);',
+    2,
+  )
+  edit(
+    'src/lib/platform/MSWindowsHook.h',
+    '#define DESKFLOW_MSG_MOUSE_MOVE WM_APP + 0x0015   // x; y',
+    '#define DESKFLOW_MSG_MOUSE_MOVE WM_APP + 0x0015   // x + capture time packed in 64 bits; y',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '#include "platform/MSWindowsComputer.h"',
+    '#include "platform/MSWindowsComputer.h"\n#include "platform/DdcWindowsMotion.h"\n' +
+      'static_assert(sizeof(WPARAM) == 8, "The timestamped DDC provider requires Windows x64");',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.h',
+    '  int32_t m_yCursor = 0;',
+    '  int32_t m_yCursor = 0;\n' +
+      '  uint32_t m_ddcMotionTime = 0;\n  uint32_t m_ddcWarpTime = 0;\n  bool m_ddcWarped = false;',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '    return onMouseMove(static_cast<int32_t>(wParam), static_cast<int32_t>(lParam));',
+    '    m_ddcMotionTime = deskflow_ddc::motionTime(static_cast<uint64_t>(wParam));\n' +
+      '    return onMouseMove(deskflow_ddc::motionX(static_cast<uint64_t>(wParam)), static_cast<int32_t>(lParam));',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    'bool MSWindowsComputer::onMouseMove(int32_t mx, int32_t my)\n{',
+    `bool MSWindowsComputer::onMouseMove(int32_t mx, int32_t my)
+{
+  // Hooks can deliver pre-warp positions after PRE/POST_WARP were processed.
+  // Their original capture time, not delivery time or delta size, identifies
+  // them. Keep real post-warp motion, including large/fast movements.
+  if (m_isPrimary && m_ddcWarped && deskflow_ddc::capturedBeforeWarp(m_ddcMotionTime, m_ddcWarpTime)) {
+    LOG_VERBOSE("ddc stale pre-warp motion dropped: %u,%u", m_ddcMotionTime, m_ddcWarpTime);
+    return true;
+  }`,
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '  setThisCursorPos(x, y);',
+    `  const bool ddcWarpAccepted = setThisCursorPos(x, y);
+  if (m_isPrimary) {
+    m_ddcWarped = ddcWarpAccepted;
+    if (ddcWarpAccepted) m_ddcWarpTime = GetTickCount();
+  }`,
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '  // save position to compute delta of next motion\n  saveMousePosition(mx, my);',
+    `  // Low-level relay hooks eat physical movement, so the native cursor
+  // stays at the anchor established by leave(). Do not repeatedly re-center
+  // it or replace that anchor with a blocked event's hypothetical position.
+  // This also avoids imposing the coarse Windows clock resolution on motion.
+  if (m_isPrimary && m_useHooks && !m_isOnComputer && m_ddcWarped &&
+      m_xCursor == m_xCenter && m_yCursor == m_yCenter) {
+    sendEvent(EventTypes::PrimaryComputerMotionOnSecondary, MotionInfo::alloc(x, y));
+    return true;
+  }
+
+  // save position to compute delta of next motion
+  saveMousePosition(mx, my);`,
+  )
+  edit(
+    'src/lib/server/Server.cpp',
+    '  // save last delta\n  m_xDelta2 = m_xDelta;\n  m_yDelta2 = m_yDelta;\n\n  // save current delta\n  m_xDelta = x - m_x;',
+    `  // A visible independent panel can end inside the aggregate desktop.
+  // Enter the already-visible peer here, before any provider warp or jump
+  // hotkey. switchComputer seeds both the enter packet and m_x/m_y once.
+  if (const auto route = ddcPointerRoute(false); route && route->logicalEdge) {
+    double fraction = 0;
+    const auto found = m_clients.find(route->peer);
+    if (found != m_clients.end() && found->second != m_primaryClient &&
+        deskflow_ddc::logicalCross(route->visible, route->side, m_x, m_y, x, y, fraction)) {
+      // Expensive native topology validation is needed only at the seam.
+      // Re-read the control gate so explicit switches/disconnects take effect.
+      const auto live = ddcPointerRoute();
+      if (!live || !live->logicalEdge || live->peer != route->peer || live->side != route->side ||
+          live->visible.x != route->visible.x || live->visible.y != route->visible.y ||
+          live->visible.width != route->visible.width || live->visible.height != route->visible.height) return false;
+      int tx, ty, tw, th;
+      found->second->getShape(tx, ty, tw, th);
+      int nx = 0, ny = 0;
+      const double overshoot = std::max(0.0, route->side == 'l' ? x - route->visible.x - route->visible.width + 2 :
+        route->side == 'r' ? route->visible.x + 1 - x : route->side == 't' ? y - route->visible.y - route->visible.height + 2 :
+        route->visible.y + 1 - y);
+      const auto dir = route->side == 'l' ? Direction::Right : route->side == 'r' ? Direction::Left :
+                       route->side == 't' ? Direction::Bottom : Direction::Top;
+      if (deskflow_ddc::clientEntry({double(tx),double(ty),double(tw),double(th)}, route->side, fraction, nx, ny, overshoot) &&
+          isSwitchOkay(found->second, dir, nx, ny, x, y)) {
+        LOG_INFO("ddc logical edge entered at %d,%d", nx, ny);
+        switchComputer(found->second, nx, ny, false);
+        return true;
+      }
+    }
+  }
+
+  // save last delta
+  m_xDelta2 = m_xDelta;
+  m_yDelta2 = m_yDelta;
+
+  // save current delta
+  m_xDelta = x - m_x;`,
+  )
   edit(
     'src/lib/server/Server.cpp',
     '#include "server/PrimaryClient.h"',

@@ -14,6 +14,9 @@ mod input_lifecycle;
 #[cfg(target_os = "macos")]
 mod native_edge;
 mod pointer_bridge;
+#[cfg(feature = "pointer-trace")]
+mod pointer_diagnostics;
+mod primary_return;
 mod startup;
 mod switch_flow;
 mod switch_protection;
@@ -283,6 +286,7 @@ pub struct Runtime {
     active_session: AtomicU64,
     network: Mutex<Option<(CancellationToken, tokio::task::JoinHandle<()>)>>,
     pointer_busy: AtomicBool,
+    logical_edge: AtomicBool,
     pub(crate) system_events: crate::system_events::Events,
     topology_ready: watch::Sender<bool>,
     display_recovery: Mutex<display_recovery::DisplayRecovery>,
@@ -293,6 +297,7 @@ pub struct Runtime {
     pub actions: Mutex<()>,
     commands: Mutex<()>,
     switch_protection: switch_protection::Protection,
+    primary_return: primary_return::Intent,
     effects: Mutex<()>,
     command_pending: AtomicBool,
     keyboard_pending: AtomicU64,
@@ -348,6 +353,7 @@ impl Runtime {
             active_session: AtomicU64::new(0),
             network: Mutex::new(None),
             pointer_busy: AtomicBool::new(false),
+            logical_edge: AtomicBool::new(false),
             system_events: crate::system_events::Events::default(),
             topology_ready: watch::channel(true).0,
             display_recovery: Mutex::new(display_recovery::DisplayRecovery::default()),
@@ -358,6 +364,7 @@ impl Runtime {
             actions: Mutex::new(()),
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::default(),
+            primary_return: primary_return::Intent::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
@@ -375,6 +382,7 @@ impl Runtime {
                     "pid":std::process::id(),
                     "executable":std::env::current_exe().ok(),
                     "sharing":false,
+                    "pointerTrace":crate::pointer_trace::ENABLED,
                     "accessibility":runtime.snapshot().await.dependencies.accessibility,
                 }),
             )
@@ -403,6 +411,8 @@ impl Runtime {
             }
         });
         runtime.start_pointer_poll();
+        #[cfg(feature = "pointer-trace")]
+        runtime.start_pointer_diagnostics();
         runtime.start_system_events();
         Ok(runtime)
     }
@@ -589,7 +599,11 @@ impl Runtime {
     }
     fn binary(&self, c: &Config) -> Result<PathBuf> {
         if c.deskflow_path.is_empty() {
-            engine::bundled_binary(&self.platform.resources, &self.directory)
+            if c.role == "host" {
+                engine::bundled_provider(&self.platform.resources, &self.directory)
+            } else {
+                engine::bundled_binary(&self.platform.resources, &self.directory)
+            }
         } else {
             let p = PathBuf::from(&c.deskflow_path);
             ensure!(p.is_absolute() && p.is_file(), "外部引擎路径无效");
@@ -923,6 +937,7 @@ impl Runtime {
         self.interrupt_switch_wait();
         let _lifecycle = self.start_stop.lock().await;
         self.trace("sharing.stopRequested", json!({})).await;
+        let _ = self.disable_primary_route();
         self.epoch.fetch_add(1, Ordering::AcqRel);
         let network = self.network.lock().await.take();
         if let Some((cancel, _)) = &network {
@@ -950,6 +965,7 @@ impl Runtime {
         let _command = self.commands.lock().await;
         let _effects = self.effects.lock().await;
         self.switch_protection.wait_released().await;
+        let _ = self.disable_primary_route();
         let engine_result = {
             let mut guard = self.engine.lock().await;
             let result = if let Some(engine) = guard.as_mut() {

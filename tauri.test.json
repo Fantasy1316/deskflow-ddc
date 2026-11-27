@@ -1,0 +1,20 @@
+{
+  "productName": "Deskflow DDC Test",
+  "build": {
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "visible": false,
+        "dragDropEnabled": true,
+        "title": "Deskflow DDC Test · 主控光标修复 20261127-164508",
+        "width": 1120,
+        "height": 800,
+        "minWidth": 860,
+        "minHeight": 640
+      }
+    ]
+  }
+}

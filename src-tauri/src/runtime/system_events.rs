@@ -12,6 +12,7 @@ impl Runtime {
     }
 
     async fn apply_power_event(&self, state: &State) {
+        let _ = self.disable_primary_route();
         // Admission is already closed synchronously by the native callback.
         // Keep the listener/configuration; closing the session releases input
         // through the existing engine cleanup and automatic reconnect path.

@@ -87,7 +87,11 @@ pub async fn start(launch: Launch, events: mpsc::Sender<Event>) -> Result<Engine
                     match serde_json::from_str::<Reply>(&line) {
                         Ok(Reply::Pong) => last = tokio::time::Instant::now(),
                         Ok(Reply::Stopped) => break "stopped".into(),
-                        Ok(Reply::Output { line }) => { let _ = events.try_send(Event::Output(line)); },
+                        Ok(Reply::Output { line }) => {
+                            if !crate::pointer_trace::engine_line(None, &line) {
+                                let _ = events.try_send(Event::Output(line));
+                            }
+                        },
                         Ok(Reply::Error { message }) => break message,
                         _ => break "服务响应无效".into(),
                     }

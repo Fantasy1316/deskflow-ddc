@@ -15,6 +15,7 @@ async fn official_runtime_extracts_and_runs_without_an_installed_deskflow() {
         .tempdir_in(test_cache)
         .unwrap();
     let binary = bundle::install(&resources, profile.path()).unwrap();
+    let provider = bundle::install_provider(&resources, profile.path()).unwrap();
     assert!(binary.starts_with(profile.path()));
     #[cfg(target_os = "macos")]
     {
@@ -63,4 +64,29 @@ async fn official_runtime_extracts_and_runs_without_an_installed_deskflow() {
     );
     assert!(version.contains("1.27.0"), "unexpected engine: {version}");
     assert_eq!(bundle::install(&resources, profile.path()).unwrap(), binary);
+    if provider != binary {
+        // Windows keeps the privileged upstream receiver and patched provider
+        // in separate DLL directories. Both must run from the extracted bundle.
+        assert!(bundle::pointer_routing(&resources));
+        let output = tokio::time::timeout(
+            Duration::from_secs(30),
+            tokio::process::Command::new(&provider)
+                .arg("--version")
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1.27.0"));
+        assert_eq!(
+            bundle::install_provider(&resources, profile.path()).unwrap(),
+            provider
+        );
+    }
 }
