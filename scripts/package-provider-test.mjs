@@ -25,7 +25,7 @@ for(const [file,digest] of m.providerRecipe)if(hash(file)!==digest)throw new Err
 writeFileSync(join(stage,'BUILD_INFO.json'),JSON.stringify({...context,ciCommit:process.env.GITHUB_SHA,ciRun:process.env.GITHUB_RUN_ID,engine:m},null,2)+'\n')
 writeFileSync(join(stage,'使用说明.txt'),'Deskflow DDC 0.3.3 测试版：包含重新编译的 Windows 主控引擎及光标诊断日志。\n两端停止共享并退出旧版后使用本测试包；沿用原配置和配对。\n完整解压后运行 Deskflow DDC Test.exe，保留 resources 和 WebView2Loader.dll。\n如使用锁屏控制，请停止共享后更新服务再开始共享。\n重点测试 Windows 左侧屏幕缓慢跨到右侧 Mac，以及快速、斜向、连续往返和不同分辨率/缩放。\n复现后立即导出两端诊断日志并记下时间。\n')
 const archive=join(out,name+'.zip')
-execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Compress-Archive -LiteralPath '${stage.replaceAll("'","''")}' -DestinationPath '${archive.replaceAll("'","''")}' -CompressionLevel Optimal`],{stdio:'inherit'})
+execFileSync('pwsh.exe',['-NoProfile','-NonInteractive','-Command',`Compress-Archive -LiteralPath '${stage.replaceAll("'","''")}' -DestinationPath '${archive.replaceAll("'","''")}' -CompressionLevel Optimal`],{stdio:'inherit'})
 for(const file of readdirSync('src-tauri/target/release/bundle/nsis'))if(file.endsWith('.exe'))copyFileSync(join('src-tauri/target/release/bundle/nsis',file),join(out,`Deskflow-DDC-${context.version}-provider-test-windows-x64-setup.exe`))
 const result={...context,ciCommit:process.env.GITHUB_SHA,ciRun:process.env.GITHUB_RUN_ID,engine:m,appSha256:hash(join(stage,'Deskflow DDC Test.exe')),archives:Object.fromEntries(readdirSync(out).filter(n=>n.endsWith('.zip')||n.endsWith('.exe')).map(n=>[n,{sha256:hash(join(out,n))}]))}
 writeFileSync(join(out,'windows-build-manifest.json'),JSON.stringify(result,null,2)+'\n')

@@ -95,25 +95,13 @@ try {
     console.log(`Verified ${nativeFiles} native engine files for macOS/${arch}`)
   } else {
     if (process.platform === 'win32') {
-      const script = join(staging, 'extract.ps1')
-      writeFileSync(
-        script,
-        'param([string]$Archive, [string]$Destination)\n$ErrorActionPreference="Stop"\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n',
-      )
-      execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-File',
-          script,
-          '-Archive',
-          archive,
-          '-Destination',
-          join(staging, 'content'),
-        ],
-        { stdio: 'inherit', windowsHide: true },
-      )
+      // Use the same native archive tool as the NSIS preparation. An installed
+      // PowerShell 7 Archive module can be picked up by Windows PowerShell 5.1,
+      // where its three-argument ExtractToDirectory API is unavailable.
+      execFileSync('tar', ['-xf', archive, '-C', join(staging, 'content')], {
+        stdio: 'inherit',
+        windowsHide: true,
+      })
     } else execFileSync('unzip', ['-q', archive, '-d', join(staging, 'content')])
     cpSync(join(staging, 'content'), join(target, 'runtime'), { recursive: true })
     provider = prepareWindowsProvider({ root, cache, source, sourceRevision, target, digest })
