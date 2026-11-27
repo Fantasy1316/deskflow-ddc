@@ -128,12 +128,21 @@ export function prepareWindowsProvider({ root, cache, source, sourceRevision, ta
   )
   // Include the exact vcpkg manifest/port recipe and downloaded OpenSSL source.
   cpSync(join(directory, 'vcpkg.json'), join(patches, 'vcpkg.json'))
-  const downloads = process.env.VCPKG_DOWNLOADS || join(vcpkg, 'downloads')
-  const openssl = readdirSync(downloads).filter(
-    (name) => /^openssl-openssl-.*\.tar\.gz$/.test(name) || /^openssl-\d.*\.tar\.gz$/.test(name),
-  )
-  if (openssl.length === 0) throw new Error('OpenSSL source archive missing from vcpkg downloads')
-  for (const file of openssl) copyFileSync(join(downloads, file), join(target, file))
+  // vcpkg's binary cache can supply the library without retaining its download.
+  // Fetch the exact source independently, verified against the pinned port.
+  const status = readFileSync(join(build, 'vcpkg_installed/vcpkg/status'), 'utf8')
+  const opensslPackage = status
+    .split(/\r?\n\r?\n/)
+    .find((entry) => /^Package: openssl\r?$/m.test(entry))
+  if (!opensslPackage || !/^Version: 3\.4\.1\r?$/m.test(opensslPackage))
+    throw new Error('Update the pinned OpenSSL source for the installed vcpkg version')
+  const opensslSource = downloadVerified({
+    cache,
+    name: 'openssl-openssl-3.4.1.tar.gz',
+    url: 'https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-3.4.1',
+    sha256: 'd4b22527a645acf76b53e44487a8db687c6eed621d7246891d025e38ba8c9651',
+  })
+  copyFileSync(opensslSource, join(target, 'openssl-openssl-3.4.1.tar.gz'))
   const installed = join(build, 'vcpkg_installed/x64-windows-static-md/share/openssl')
   if (existsSync(installed))
     cpSync(installed, join(target, 'licenses/provider-openssl'), { recursive: true })

@@ -5,7 +5,7 @@
   "feature": "windows-provider-motion-and-mixed-resolution-with-pointer-trace",
   "profile": "release",
   "sourceCommit": "5b8fef96479fcac79d6fac5e35a85985fa9710cf",
-  "sourceTreeSha256": "a98570e0039e10587cd5441490b1366b41ea5f689c9a61d59dafe6d11b0c7d31",
+  "sourceTreeSha256": "a4bdd9032bac79184bf47aec4e8c7b73da2e827e7a260270a76f75ad193d0a26",
   "sourceHasLocalChanges": true,
   "sharedConfiguration": true,
   "requiresDevServer": false,
