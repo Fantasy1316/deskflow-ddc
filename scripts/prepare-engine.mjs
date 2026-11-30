@@ -96,7 +96,9 @@ try {
       const script = join(staging, 'extract.ps1')
       writeFileSync(
         script,
-        'param([string]$Archive, [string]$Destination)\n$ErrorActionPreference="Stop"\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n',
+        // Avoid loading a PowerShell 7 Archive module from Windows PowerShell
+        // 5.1: its three-argument overload is absent from .NET Framework.
+        'param([string]$Archive, [string]$Destination)\n$ErrorActionPreference="Stop"\nAdd-Type -AssemblyName System.IO.Compression.FileSystem\n[System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)\n',
       )
       execFileSync(
         'powershell.exe',
