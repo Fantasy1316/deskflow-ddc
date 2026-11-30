@@ -17,6 +17,10 @@ export function patchEngine(source, root) {
       join(root, 'resources/vendor/deskflow', file),
       join(source, 'src/lib/server', target),
     )
+  copyFileSync(
+    join(root, 'resources/vendor/deskflow/receiver-route.h'),
+    join(source, 'src/lib/platform/DdcReceiverRoute.h'),
+  )
   edit(
     'src/lib/server/Server.cpp',
     '#include "server/PrimaryClient.h"',
@@ -89,6 +93,7 @@ export function patchEngine(source, root) {
     'void OSXComputer::disable()\n{\n  showCursor();',
     'void OSXComputer::disable()\n{',
   )
+  patchMacReceiver(edit)
   edit(
     'src/lib/platform/OSXComputer.mm',
     '  if (m_eventTapThread.joinable()) {\n    m_eventTapThread.join();\n  }',
@@ -109,5 +114,170 @@ export function patchEngine(source, root) {
     'src/lib/server/ClientProxy1_3.cpp',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);\n  LOG_INFO("ddc transport heartbeat queued");',
+  )
+}
+
+function patchMacReceiver(edit) {
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '#include "platform/OSXClipboard.h"',
+    '#include "platform/OSXClipboard.h"\n#include "platform/DdcReceiverRoute.h"\n#include <algorithm>',
+  )
+  edit(
+    'src/lib/platform/OSXComputer.h',
+    '#include <bitset>',
+    '#include <array>\n#include <mutex>\n#include <bitset>',
+  )
+  edit(
+    'src/lib/platform/OSXComputer.h',
+    '  bool m_cursorHidden;',
+    `  bool m_cursorHidden;
+  std::mutex m_ddcCursorMutex;
+  std::array<int32_t, 4> m_ddcReceiverShape{};
+  EventQueueTimer *m_ddcRouteTimer = nullptr;
+  void refreshDdcReceiverShape(bool notify);`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '  w = m_w;\n  h = m_h;\n}',
+    `  w = m_w;
+  h = m_h;
+  if (!m_isPrimary && m_ddcReceiverShape[2] > 0) {
+    x = m_ddcReceiverShape[0]; y = m_ddcReceiverShape[1];
+    w = m_ddcReceiverShape[2]; h = m_ddcReceiverShape[3];
+  }
+}
+
+void OSXComputer::refreshDdcReceiverShape(bool notify)
+{
+  if (m_isPrimary) return;
+  const auto next = ddcReceiverShape(m_x, m_y, m_w, m_h);
+  if (next == m_ddcReceiverShape) return;
+  m_ddcReceiverShape = next;
+  // Synchronize the actual pointer and the coordinates in the info update.
+  // Old packets in flight are clamped by fakeMouseMove until the peer ACKs.
+  if (notify && m_isOnComputer) {
+    int32_t x, y;
+    getCursorPos(x, y);
+    fakeMouseMove(x, y);
+  }
+  LOG_INFO("ddc receiver shape: %d,%d %dx%d", next[0], next[1], next[2], next[3]);
+  if (notify) sendEvent(EventTypes::ComputerShapeChanged);
+}`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '  x = mouse.x;\n  y = mouse.y;\n  m_cursorPosValid = true;',
+    `  x = mouse.x;
+  y = mouse.y;
+  if (!m_isPrimary && m_ddcReceiverShape[2] > 0) {
+    const auto &b = m_ddcReceiverShape;
+    x = std::clamp(x, b[0], b[0] + b[2] - 1);
+    y = std::clamp(y, b[1], b[1] + b[3] - 1);
+  }
+  m_cursorPosValid = true;`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    'void OSXComputer::fakeMouseMove(int32_t x, int32_t y)\n{',
+    `void OSXComputer::fakeMouseMove(int32_t x, int32_t y)
+{
+  if (!m_isPrimary && m_ddcReceiverShape[2] > 0) {
+    const auto &b = m_ddcReceiverShape;
+    x = std::clamp(x, b[0], b[0] + b[2] - 1);
+    y = std::clamp(y, b[1], b[1] + b[3] - 1);
+  }`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    'void OSXComputer::enable()\n{',
+    `void OSXComputer::enable()
+{
+  if (!m_isPrimary && !qgetenv("DESKFLOW_DDC_RECEIVER_ROUTE").isEmpty()) {
+    // Ready before the first screen-info exchange, including older providers.
+    refreshDdcReceiverShape(false);
+    m_ddcRouteTimer = m_events->newTimer(0.1, nullptr);
+    m_events->addHandler(EventTypes::Timer, m_ddcRouteTimer,
+                        [this](const auto &) { refreshDdcReceiverShape(true); });
+  }`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '  if (m_axTimer != nullptr) {',
+    `  if (m_ddcRouteTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_ddcRouteTimer);
+    m_events->deleteTimer(m_ddcRouteTimer);
+    m_ddcRouteTimer = nullptr;
+  }
+  m_ddcReceiverShape = {};
+  if (m_axTimer != nullptr) {`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '  delete[] displays;\n  // We want to notify the peer computer',
+    '  delete[] displays;\n  refreshDdcReceiverShape(false);\n  // We want to notify the peer computer',
+  )
+  for (const [method, hidden] of [
+    ['showCursor', false],
+    ['hideCursor', true],
+  ]) {
+    edit(
+      'src/lib/platform/OSXComputer.mm',
+      `void OSXComputer::${method}()\n{`,
+      `void OSXComputer::${method}()
+{
+  std::lock_guard<std::mutex> lock(m_ddcCursorMutex);
+  // Balance our own hide/show requests, including local hardware recovery.
+  if (!m_isPrimary && m_cursorHidden == ${hidden}) return;`,
+    )
+    edit(
+      'src/lib/platform/OSXComputer.mm',
+      `  m_cursorHidden = ${hidden};`,
+      `  m_cursorHidden = ${hidden};
+  if (!m_isPrimary) LOG_INFO("ddc receiver cursor ${hidden ? 'hidden' : 'shown'}");`,
+    )
+  }
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    `  // this fix is really screwing with the correct show/hide behavior. it
+  // should be tested better before reintroducing.
+  return event;
+
+  OSXComputer *computer = (OSXComputer *)refcon;
+  if (computer->m_cursorHidden && type == kCGEventMouseMoved) {
+
+    CGPoint pos = CGEventGetLocation(event);
+    if (pos.x != computer->m_xCenter || pos.y != computer->m_yCenter) {
+
+      LOG_DEBUG("show cursor on secondary, type=%d pos=%d,%d", type, pos.x, pos.y);
+      computer->showCursor();
+    }
+  }
+  return event;`,
+    `  (void)proxy;
+  OSXComputer *computer = (OSXComputer *)refcon;
+  if (type == kCGEventTapDisabledByTimeout) {
+    CGEventTapEnable(computer->m_eventTapPort, true);
+    LOG_INFO("ddc receiver event tap re-enabled");
+    return event;
+  }
+  // Hardware events have no source process. Engine/helper/application input
+  // has a PID and must never make a cursor visible after a remote leave.
+  switch (type) {
+  case kCGEventMouseMoved:
+  case kCGEventLeftMouseDragged:
+  case kCGEventRightMouseDragged:
+  case kCGEventOtherMouseDragged:
+  case kCGEventLeftMouseDown:
+  case kCGEventRightMouseDown:
+  case kCGEventOtherMouseDown:
+  case kCGEventScrollWheel:
+    if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) == 0)
+      computer->showCursor();
+    break;
+  default:
+    break;
+  }
+  return event;`,
   )
 }

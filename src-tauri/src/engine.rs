@@ -465,6 +465,14 @@ impl Engine {
                 dir.join("deskflow/primary-route.json"),
             );
         }
+        if cfg!(target_os = "macos") && c.role == "client" && c.deskflow_path.is_empty() {
+            // Runtime writes the current route before launch. The receiver
+            // reports it in the ordinary screen-info exchange to any provider.
+            command.env(
+                "DESKFLOW_DDC_RECEIVER_ROUTE",
+                dir.join("deskflow/receiver-route.json"),
+            );
+        }
         command
             .env("XDG_CONFIG_HOME", dir.join("isolated-config"))
             .env("XDG_STATE_HOME", dir.join("isolated-state"));

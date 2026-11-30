@@ -981,6 +981,12 @@ impl Runtime {
             // known source so the next switch uses the currently visible side.
             // An interrupted switch stays uncertain until explicit recovery.
             i.state.control_disconnected();
+            if let Err(error) = self.update_receiver_route(&i.state) {
+                let _ = i.diagnostics.record(
+                    "input.receiverRouteFailed",
+                    json!({"error":error.to_string()}),
+                );
+            }
         }
         self.transfers.reset_network();
         self.command_pending.store(false, Ordering::Release);

@@ -298,7 +298,7 @@ mod tests {
                 .unwrap()
                 .lines()
                 .count(),
-            3
+            1 // follow keeps its helper; manual/keep use native receiver bounds
         );
         remote.close();
     }
@@ -826,6 +826,12 @@ impl Runtime {
             i.state.reset_display();
         }
         i.state.control_disconnected();
+        if let Err(error) = self.update_receiver_route(&i.state) {
+            let _ = i.diagnostics.record(
+                "input.receiverRouteFailed",
+                json!({"error":error.to_string()}),
+            );
+        }
         self.active_session
             .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
             .ok();
@@ -1158,7 +1164,11 @@ impl Runtime {
             i.state.display_source = None;
             i.state.last_display_device_id = v.last_display;
             i.state.switching = v.busy;
+            // Keep native receiver geometry in step with picture state, never
+            // with the owner of the last keyboard/mouse transfer.
+            let route = self.update_receiver_route(&i.state);
             drop(i);
+            route?;
             if let Some(e) = v.error {
                 self.log("error", &e.chars().take(400).collect::<String>())
                     .await;

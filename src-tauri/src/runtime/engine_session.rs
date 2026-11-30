@@ -28,6 +28,7 @@ impl Runtime {
             c.layout_side = peer.layout_side.clone();
             c.cross_screen_video = peer.cross_screen_video.clone();
         }
+        self.update_receiver_route(&self.snapshot().await)?;
         let settings = engine::prepare(&c, &id, peer, &dir, &address.to_string())?;
         let binary = self.binary(&c)?;
         let (tx, mut rx) = mpsc::channel(64);
@@ -140,7 +141,10 @@ impl Runtime {
                         let lower = line.to_lowercase();
                         // Keep input-capture lifecycle evidence without logging
                         // ordinary keystrokes or publishing every engine line.
-                        if lower.contains("quartz event tap") || lower.contains("hotkey") {
+                        if lower.contains("quartz event tap")
+                            || lower.contains("hotkey")
+                            || lower.contains("info: ddc receiver ")
+                        {
                             this.trace("engine.inputDiagnostic", json!({"line":line}))
                                 .await;
                         }

@@ -30,6 +30,12 @@ impl Runtime {
             i.state.reset_display();
             i.state.switching = false;
             i.state.switch_progress = None;
+            if let Err(error) = self.update_receiver_route(&i.state) {
+                let _ = i.diagnostics.record(
+                    "input.receiverRouteFailed",
+                    json!({"error":error.to_string()}),
+                );
+            }
         }
         self.system_events.acknowledge(state.power);
         self.publish();

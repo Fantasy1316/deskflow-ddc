@@ -40,6 +40,12 @@ impl Runtime {
         #[cfg(target_os = "macos")]
         {
             let s = self.snapshot().await;
+            if self.receiver_visible_panel(&s).is_some() {
+                // The bundled receiver reports only this visible screen to the
+                // provider. Entry and every following packet share its bounds;
+                // a delayed helper warp would race the native input stream.
+                return Ok(());
+            }
             // The provider's physical cursor is already returning natively.
             // Correct only its invisible aggregate-desktop landing, without
             // helper startup latency or a delayed second jump over user motion.
@@ -271,7 +277,6 @@ impl Runtime {
         }
         // Keep the engine's first-entry mapping in step with a live layout
         // change. The native reader independently rejects obsolete CG bounds.
-        let route = changed.then(|| self.update_primary_route(&i.state));
         let was_ready = *self.topology_ready.borrow();
         self.topology_ready.send_if_modified(|ready| {
             if *ready == !missing {
@@ -279,6 +284,10 @@ impl Runtime {
             }
             *ready = !missing;
             true
+        });
+        let route = changed.then(|| {
+            self.update_primary_route(&i.state)?;
+            self.update_receiver_route(&i.state)
         });
         drop(i);
         if let Some(Err(error)) = route {

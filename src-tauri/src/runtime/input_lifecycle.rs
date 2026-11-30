@@ -110,6 +110,37 @@ impl Runtime {
         };
         self.write_primary_route(&route.unwrap_or_else(|| json!({"schema":1,"enabled":false})))
     }
+    pub(super) fn receiver_visible_panel<'a>(&self, s: &'a Snapshot) -> Option<&'a Panel> {
+        if !cfg!(target_os = "macos")
+            || s.config.role != "client"
+            || !s.config.deskflow_path.is_empty()
+            || !keep_mode(s)
+            || !self.system_events.ready()
+            || !*self.topology_ready.borrow()
+            || (s.display_status != "uncertain"
+                && s.display_device_id.as_ref() == Some(&s.device_id))
+        {
+            return None;
+        }
+        // An independent screen remains visible even while the shared source
+        // is unknown. Never use keyboard ownership to decide its input bounds.
+        pointer::selected(&s.cursor_displays, &s.config.retained_display_id)
+    }
+    pub(super) fn update_receiver_route(&self, s: &Snapshot) -> Result<()> {
+        if !cfg!(target_os = "macos") {
+            return Ok(());
+        }
+        let route = self.receiver_visible_panel(s).map(
+            |panel| json!({"schema":1,"enabled":true,"displayId":panel.id,"bounds":panel.bounds}),
+        );
+        let file = self.directory.join("deskflow/receiver-route.json");
+        let bytes =
+            serde_json::to_vec(&route.unwrap_or_else(|| json!({"schema":1,"enabled":false})))?;
+        if std::fs::read(&file).is_ok_and(|current| current == bytes) {
+            return Ok(());
+        }
+        crate::store::atomic_write(&file, &bytes)
+    }
     fn write_primary_route(&self, value: &Value) -> Result<()> {
         if !cfg!(target_os = "macos") {
             return Ok(());
@@ -385,5 +416,65 @@ mod tests {
         let route: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(route["enabled"], false);
         remote.close();
+    }
+
+    #[tokio::test]
+    async fn receiver_shape_follows_picture_not_input_owner_and_skips_helper_warps() {
+        for video in ["manual", "keep"] {
+            for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
+                let dir = tempfile::tempdir().unwrap();
+                let (rt, remote) = setup(dir.path(), "client", method, video).await;
+                let s = rt.snapshot().await;
+                let file = dir.path().join("deskflow/receiver-route.json");
+                let read =
+                    || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+                for owner in [s.device_id.clone(), "receiver".into()] {
+                    let mut state = s.clone();
+                    state.active_device_id = Some(owner);
+                    rt.update_receiver_route(&state).unwrap();
+                    assert_eq!(read()["enabled"], true);
+                    assert_eq!(read()["bounds"], json!(s.cursor_displays[0].bounds));
+                }
+                // No helper exists: native entry must not start a delayed warp.
+                rt.land(1).await.unwrap();
+                for reason in [
+                    "picture",
+                    "host",
+                    "external",
+                    "follow",
+                    "missing",
+                    "disconnected",
+                ] {
+                    let mut state = s.clone();
+                    match reason {
+                        "picture" => state.display_device_id = Some(state.device_id.clone()),
+                        "host" => state.config.role = "host".into(),
+                        "external" => state.config.deskflow_path = "custom-core".into(),
+                        "follow" => state.session_layout.as_mut().unwrap().video = "follow".into(),
+                        "missing" => state.config.retained_display_id = "missing".into(),
+                        _ => state.connected = false,
+                    }
+                    rt.update_receiver_route(&state).unwrap();
+                    assert_eq!(read()["enabled"], false, "{reason}");
+                }
+                let mut unknown = s.clone();
+                unknown.display_status = "uncertain".into();
+                unknown.display_device_id = None;
+                rt.update_receiver_route(&unknown).unwrap();
+                assert_eq!(read()["enabled"], true, "independent screen stays visible");
+                rt.topology_ready.send_replace(false);
+                rt.update_receiver_route(&s).unwrap();
+                assert_eq!(read()["enabled"], false);
+                rt.topology_ready.send_replace(true);
+                rt.update_receiver_route(&s).unwrap();
+                assert_eq!(read()["enabled"], true);
+                let mut panels = s.cursor_displays.clone();
+                panels[0].bounds.x = -1512.0;
+                rt.apply_topology(rt.epoch.load(Ordering::Acquire), panels)
+                    .await;
+                assert_eq!(read()["bounds"]["x"], -1512.0);
+                remote.close();
+            }
+        }
     }
 }
