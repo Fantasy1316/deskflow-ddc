@@ -186,6 +186,12 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
   }
   copyVcRuntimeDlls(runtime)
 
+  // Deskflow on Windows only resolves tls/ relative to --settings when
+  // <exeDir>/settings/Deskflow.conf exists (portable mode); otherwise it falls
+  // back to C:\ProgramData\Deskflow\tls and rejects every peer fingerprint.
+  mkdirSync(join(runtime, 'settings'), { recursive: true })
+  writeFileSync(join(runtime, 'settings', 'Deskflow.conf'), '')
+
   const systemRoot = process.env.SystemRoot || 'C:\\Windows'
   const versionOutput = execFileSync(stagedBinary, ['--version'], {
     encoding: 'utf8',
