@@ -131,7 +131,8 @@ pub(crate) async fn arrival(
     if entry.is_some_and(|p| retained.contains(p)) {
         return Ok(None);
     }
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(40);
+    // 120ms guarantees multiple samples even under Windows' 15.6ms default timer granularity.
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(120);
     let mut previous = None;
     let mut initial = None;
     loop {
