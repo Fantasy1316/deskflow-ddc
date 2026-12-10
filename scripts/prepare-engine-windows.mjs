@@ -43,7 +43,16 @@ function copyMatchingDlls(sourceDir, destDir, pattern) {
 }
 
 function copyVcRuntimeDlls(destDir) {
-  const names = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll']
+  const names = [
+    'vcruntime140.dll',
+    'vcruntime140_1.dll',
+    'msvcp140.dll',
+    'msvcp140_1.dll',
+    'msvcp140_2.dll',
+    'msvcp140_atomic_wait.dll',
+    'msvcp140_codecvt_ids.dll',
+    'concrt140.dll',
+  ]
   const searchDirs = []
   if (process.env.VCToolsRedistDir) {
     const x64Dir = join(process.env.VCToolsRedistDir, 'x64')
@@ -57,10 +66,39 @@ function copyVcRuntimeDlls(destDir) {
   }
   const systemRoot = process.env.SystemRoot || 'C:\\Windows'
   searchDirs.push(join(systemRoot, 'System32'))
+  const missing = []
   for (const name of names) {
     const source = searchDirs.map((dir) => join(dir, name)).find(existsSync)
     if (source) copyFileSync(source, join(destDir, name))
+    else missing.push(name)
   }
+  if (missing.length > 0) {
+    throw new Error(`Missing MSVC runtime DLLs (${missing.join(', ')}) in ${searchDirs.join('; ')}`)
+  }
+}
+
+function collectRuntimeHashes(rootDir, prefix = '', out = {}) {
+  for (const entry of readdirSync(rootDir, { withFileTypes: true })) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name
+    const fullPath = join(rootDir, entry.name)
+    if (entry.isDirectory()) {
+      collectRuntimeHashes(fullPath, relative, out)
+    } else if (entry.isFile()) {
+      out[relative] = createHash('sha256').update(readFileSync(fullPath)).digest('hex')
+    }
+  }
+  return out
+}
+
+function writeWindowsEngineHashes(root, runtimeDir) {
+  const unsorted = collectRuntimeHashes(runtimeDir)
+  const sorted = Object.fromEntries(
+    Object.entries(unsorted).sort(([a], [b]) => a.localeCompare(b)),
+  )
+  writeFileSync(
+    join(root, 'resources/windows-engine-hashes.json'),
+    JSON.stringify(sorted, null, 2) + '\n',
+  )
 }
 
 export function prepareWindowsCore({ root, cache, source, sourceRevision, target, arch }) {
@@ -158,6 +196,10 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
     },
   })
   if (!versionOutput.includes('1.27.0')) throw new Error(`Unexpected core: ${versionOutput}`)
+
+  // Pin every staged runtime file so the elevated Windows service installer
+  // verifies and copies the exact patched Qt 6.8.3 / OpenSSL 3 runtime.
+  writeWindowsEngineHashes(root, runtime)
 
   mkdirSync(join(target, 'ddc-patches'), { recursive: true })
   for (const file of files)

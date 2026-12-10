@@ -19,6 +19,9 @@ fn main() {
             println!("cargo:rustc-link-lib=framework=CoreGraphics");
             println!("cargo:rustc-link-lib=framework=QuartzCore");
         }
+        if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+            println!("cargo:rerun-if-changed=../resources/windows-engine-hashes.json");
+        }
         tauri_build::build()
     }
 }
