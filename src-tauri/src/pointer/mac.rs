@@ -34,6 +34,8 @@ unsafe extern "C" {
         button: u32,
     ) -> *mut c_void;
     #[cfg(not(test))]
+    fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+    #[cfg(not(test))]
     fn CGEventPost(tap: u32, event: *mut c_void);
 }
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -82,19 +84,23 @@ pub(crate) fn point(point: Point) -> Result<()> {
         CGEventSourceSetLocalEventsSuppressionInterval(source, 0.0);
         CGEventSourceSetLocalEventsFilterDuringSuppressionState(source, 7, 0);
         CGEventSourceSetLocalEventsFilterDuringSuppressionState(source, 7, 1);
-        // Create the movement notification first so allocation failure cannot
-        // leave Deskflow's internal coordinates out of sync after a warp.
+        let result = CGWarpMouseCursorPosition(native());
+        if result != 0 {
+            CFRelease(source);
+            anyhow::bail!("无法定位鼠标：{result}");
+        }
+        // Create the notification after the warp and explicitly zero raw deltas
+        // (kCGMouseEventDeltaX = 4, kCGMouseEventDeltaY = 5). If Deskflow has
+        // already left the primary screen when this event reaches its event tap,
+        // non-zero synthetic deltas (e.g. +1913px across monitors) would teleport
+        // the receiver cursor straight to the far edge.
         let event = CGEventCreateMouseEvent(source, 5, native(), 0);
         CFRelease(source);
         ensure!(!event.is_null(), "无法创建鼠标位置事件");
-        let result = CGWarpMouseCursorPosition(native());
-        if result == 0 {
-            // Same movement-only notification as mac-hotkey's pointer action.
-            // No button, key or modifier state is changed.
-            CGEventPost(0, event);
-        }
+        CGEventSetIntegerValueField(event, 4, 0);
+        CGEventSetIntegerValueField(event, 5, 0);
+        CGEventPost(0, event);
         CFRelease(event);
-        ensure!(result == 0, "无法定位鼠标：{result}");
     }
     Ok(())
 }

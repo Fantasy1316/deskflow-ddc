@@ -40,11 +40,8 @@ impl Runtime {
             // This is still on the provider. Deskflow maps the border fraction
             // into the very first enter packet sent to the receiver.
             // macOS discards same-position motion. Allow the inward event to
-            // reach Deskflow before posting the outward event at the border.
-            self.platform.point(inside.x, inside.y).await?;
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            ensure!(self.current(link), "共享会话已结束");
-            self.platform.point(exit.x, exit.y).await?;
+            // reach Deskflow before posting the outward event at the border,
+            // but stop immediately if the user's own motion already crossed.
             let wait = async {
                 loop {
                     let (session, change) = observed.recv().await?;
@@ -53,10 +50,23 @@ impl Runtime {
                     }
                 }
             };
-            tokio::select! {
+            tokio::pin!(wait);
+            self.platform.point(inside.x, inside.y).await?;
+            let early = tokio::select! {
                 _ = link.session.closed.cancelled() => bail!("共享会话已结束"),
-                result = tokio::time::timeout(Duration::from_secs(3), wait) =>
-                    result.context("未收到原生边缘跨屏确认")?,
+                result = &mut wait => Some(result?),
+                _ = tokio::time::sleep(Duration::from_millis(16)) => None,
+            };
+            if let Some(position) = early {
+                Ok::<_, anyhow::Error>(position)
+            } else {
+                ensure!(self.current(link), "共享会话已结束");
+                self.platform.point(exit.x, exit.y).await?;
+                tokio::select! {
+                    _ = link.session.closed.cancelled() => bail!("共享会话已结束"),
+                    result = tokio::time::timeout(Duration::from_secs(3), wait) =>
+                        result.context("未收到原生边缘跨屏确认")?,
+                }
             }
         }
         .await;
@@ -347,7 +357,10 @@ mod tests {
             } else {
                 "未收到原生边缘跨屏确认"
             }));
-            assert_eq!(std::fs::read_to_string(calls).unwrap().lines().count(), 2);
+            assert_eq!(
+                std::fs::read_to_string(calls).unwrap().lines().count(),
+                if fail_restore { 1 } else { 2 }
+            );
             assert_eq!(
                 std::fs::read(dir.path().join("deskflow/server.conf")).unwrap(),
                 original

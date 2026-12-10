@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import OperationModePicker from './OperationModePicker.vue'
 import SettingsLock from './SettingsLock.vue'
 import PointerSettings from './PointerSettings.vue'
 import ModifierSettings from './ModifierSettings.vue'
@@ -9,7 +10,13 @@ import LinuxSupport from './LinuxSupport.vue'
 import StartupSettings from './StartupSettings.vue'
 import { useConfigDraft } from '../composables/useConfigDraft'
 import type { Action, Snapshot } from '../shared/types'
-const props = defineProps<{ state: Snapshot; busy: boolean; checkingAccessibility: boolean }>()
+import type { ActionRunner } from '../shared/workspace'
+const props = defineProps<{
+  state: Snapshot
+  busy: boolean
+  checkingAccessibility: boolean
+  execute: ActionRunner
+}>()
 const emit = defineEmits<{ action: [action: Action] }>()
 const { draft, value } = useConfigDraft(() => props.state.config)
 const dirty = computed(() => JSON.stringify(value()) !== JSON.stringify(props.state.config))
@@ -42,6 +49,7 @@ const label = (value: string) =>
         <p>共享方式由你决定，键鼠可以连接在任意一端。</p>
       </div>
     </div>
+    <OperationModePicker :state="state" :busy="busy" :execute="execute" />
     <StartupSettings :state="state" :busy="busy" @action="emit('action', $event)" />
     <LinuxSupport :state="state" :busy="busy" @action="emit('action', $event)" />
     <SettingsLock v-if="state.running" :busy="busy" @stop="emit('action', { type: 'stop' })" />

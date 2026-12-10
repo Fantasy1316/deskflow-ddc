@@ -1,10 +1,18 @@
 //! File transfers are independent of Deskflow and use per-offer secrets sent
 //! only over the authenticated control session. Journals never contain keys.
+mod clipboard;
+pub use clipboard::{
+    prune_clipboard_cache, ClipboardOffer, ClipboardPrepared, ServeReport,
+    CLIPBOARD_AUTO_MAX_BYTES, CLIPBOARD_AUTO_MAX_ENTRIES, CLIPBOARD_CACHE_MAX_BYTES,
+    CLIPBOARD_CACHE_MAX_ITEMS, CLIPBOARD_PREFETCH_MAX_BYTES,
+};
+pub use stream::Progress;
 mod commit;
 mod delivery;
 pub use delivery::{Conflict, Decision};
 mod disk;
 mod manifest;
+pub(crate) use manifest::Manifest;
 mod metrics;
 mod scheduling;
 mod stream;
@@ -12,7 +20,6 @@ mod stream;
 mod tests;
 mod wire;
 use anyhow::{ensure, Context, Result};
-use manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -709,6 +716,7 @@ impl Manager {
                         &delivery::Options {
                             journal: journal.clone(),
                             resolve: Self::conflict_resolver(worker_job.clone()),
+                            fsync: true,
                         },
                     )
                     .await

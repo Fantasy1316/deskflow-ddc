@@ -5,11 +5,13 @@ fn main() {
             println!("cargo:rerun-if-changed=../native/mac-system-events.m");
             println!("cargo:rerun-if-changed=../native/mac-source-popover.m");
             println!("cargo:rerun-if-changed=../native/mac-tray-file-drop.m");
+            println!("cargo:rerun-if-changed=../native/mac-clipboard-files.m");
             cc::Build::new()
                 .file("../native/mac-lifecycle.m")
                 .file("../native/mac-system-events.m")
                 .file("../native/mac-source-popover.m")
                 .file("../native/mac-tray-file-drop.m")
+                .file("../native/mac-clipboard-files.m")
                 .flag("-fobjc-arc")
                 .flag("-std=c11")
                 .compile("deskflow-ddc-lifecycle");

@@ -90,10 +90,42 @@ export function patchEngine(source, root) {
   }
   edit(
     'src/lib/platform/OSXComputer.mm',
+    '  m_isOnComputer = true;\n  showCursor();',
+    '  m_ddcJustLeft = false;\n  m_isOnComputer = true;\n  showCursor();',
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    '    CGAssociateMouseAndMouseCursorPosition(false);\n  }',
+    `    CGAssociateMouseAndMouseCursorPosition(false);
+    int32_t ddcDrainX = 0, ddcDrainY = 0;
+    CGGetLastMouseDelta(&ddcDrainX, &ddcDrainY);
+    m_ddcJustLeft = true;
+  }`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    `    int32_t dx = (int32_t)CGEventGetIntegerValueField(event, kCGMouseEventDeltaX);
+    int32_t dy = (int32_t)CGEventGetIntegerValueField(event, kCGMouseEventDeltaY);`,
+    `    if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) {
+      return true;
+    }
+    int32_t dx = (int32_t)CGEventGetIntegerValueField(event, kCGMouseEventDeltaX);
+    int32_t dy = (int32_t)CGEventGetIntegerValueField(event, kCGMouseEventDeltaY);
+    if (m_ddcJustLeft) {
+      m_ddcJustLeft = false;
+      if (std::abs(dx) > 400 || std::abs(dy) > 400) {
+        LOG_INFO("ddc dropped post-warp delta %+d,%+d", dx, dy);
+        return true;
+      }
+    }`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
     'void OSXComputer::disable()\n{\n  showCursor();',
     'void OSXComputer::disable()\n{',
   )
   patchMacReceiver(edit)
+  patchWindowsPrimary(edit)
   edit(
     'src/lib/platform/OSXComputer.mm',
     '  if (m_eventTapThread.joinable()) {\n    m_eventTapThread.join();\n  }',
@@ -117,11 +149,53 @@ export function patchEngine(source, root) {
   )
 }
 
+function patchWindowsPrimary(edit) {
+  edit(
+    'src/lib/platform/MSWindowsComputer.h',
+    '  // last mouse position\n  int32_t m_xCursor = 0;\n  int32_t m_yCursor = 0;',
+    `  // last mouse position
+  int32_t m_xCursor = 0;
+  int32_t m_yCursor = 0;
+  // Suppress post-leave phantom warp deltas on high-DPI / multi-monitor setups.
+  uint64_t m_ddcLeaveUntil = 0;`,
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '  // now on computer\n  m_isOnComputer = true;\n  setupMouseKeys();',
+    '  // now on computer\n  m_ddcLeaveUntil = 0;\n  m_isOnComputer = true;\n  setupMouseKeys();',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    '    m_hook.setMode(kHOOK_RELAY_EVENTS);\n\n    m_primaryKeyDownList.clear();',
+    '    m_hook.setMode(kHOOK_RELAY_EVENTS);\n    m_ddcLeaveUntil = GetTickCount64() + 150;\n\n    m_primaryKeyDownList.clear();',
+  )
+  edit(
+    'src/lib/platform/MSWindowsComputer.cpp',
+    `    static int32_t bogusZoneSize = 10;
+    if (-x + bogusZoneSize > m_xCenter - m_x || x + bogusZoneSize > m_x + m_w - m_xCenter ||
+        -y + bogusZoneSize > m_yCenter - m_y || y + bogusZoneSize > m_y + m_h - m_yCenter) {`,
+    `    if (m_ddcLeaveUntil != 0) {
+      if (GetTickCount64() <= m_ddcLeaveUntil) {
+        if (x > 400 || x < -400 || y > 400 || y < -400) {
+          LOG_INFO("ddc win dropped post-warp delta %+d,%+d", x, y);
+          return true;
+        }
+      } else {
+        m_ddcLeaveUntil = 0;
+      }
+    }
+
+    static int32_t bogusZoneSize = 10;
+    if (-x + bogusZoneSize > m_xCenter - m_x || x + bogusZoneSize > m_x + m_w - m_xCenter ||
+        -y + bogusZoneSize > m_yCenter - m_y || y + bogusZoneSize > m_y + m_h - m_yCenter) {`,
+  )
+}
+
 function patchMacReceiver(edit) {
   edit(
     'src/lib/platform/OSXComputer.mm',
     '#include "platform/OSXClipboard.h"',
-    '#include "platform/OSXClipboard.h"\n#include "platform/DdcReceiverRoute.h"\n#include <algorithm>',
+    '#include "platform/OSXClipboard.h"\n#include "platform/DdcReceiverRoute.h"\n#include <algorithm>\n#include <cstdlib>',
   )
   edit(
     'src/lib/platform/OSXComputer.h',
@@ -132,6 +206,7 @@ function patchMacReceiver(edit) {
     'src/lib/platform/OSXComputer.h',
     '  bool m_cursorHidden;',
     `  bool m_cursorHidden;
+  bool m_ddcJustLeft = false;
   std::mutex m_ddcCursorMutex;
   std::array<int32_t, 4> m_ddcReceiverShape{};
   EventQueueTimer *m_ddcRouteTimer = nullptr;
@@ -194,8 +269,10 @@ void OSXComputer::refreshDdcReceiverShape(bool notify)
     `void OSXComputer::enable()
 {
   if (!m_isPrimary && !qgetenv("DESKFLOW_DDC_RECEIVER_ROUTE").isEmpty()) {
-    // Ready before the first screen-info exchange, including older providers.
-    refreshDdcReceiverShape(false);
+    // Handshake may have answered kMsgQInfo before enable() ran (especially
+    // after a reconnect where disable() cleared m_ddcReceiverShape). Notify
+    // the provider whenever the restricted receiver shape becomes active.
+    refreshDdcReceiverShape(true);
     m_ddcRouteTimer = m_events->newTimer(0.1, nullptr);
     m_events->addHandler(EventTypes::Timer, m_ddcRouteTimer,
                         [this](const auto &) { refreshDdcReceiverShape(true); });

@@ -85,17 +85,19 @@ const displayOnly = computed(() => props.state.config.mode === 'display-only')
             ? '系统登录启动项已启用'
             : '系统登录启动项未启用'
       }}</span>
-      <button
-        type="button"
-        class="text-button"
-        :disabled="busy"
-        @click="emit('action', { type: 'checkStartup' })"
-      >
-        重新检测
-      </button>
-      <button type="submit" class="button primary" :disabled="busy || (!dirty && !mismatch)">
-        保存启动设置
-      </button>
+      <div class="button-group">
+        <button
+          type="button"
+          class="text-button"
+          :disabled="busy"
+          @click="emit('action', { type: 'checkStartup' })"
+        >
+          重新检测
+        </button>
+        <button type="submit" class="button primary" :disabled="busy || (!dirty && !mismatch)">
+          保存启动设置
+        </button>
+      </div>
     </div>
   </form>
 </template>

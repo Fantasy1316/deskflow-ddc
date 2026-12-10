@@ -357,29 +357,58 @@ impl Platform {
         Ok(serde_json::from_str(&output)?)
     }
     pub async fn inject(&self, host: bool) -> Result<String> {
-        let target = if host { "host" } else { "peer" };
-        if platform() == "win32" {
-            Ok(self.win(target, serde_json::json!({})).await?.to_string())
-        } else {
-            self.run(self.input_helper(), &[target.into()]).await
+        #[cfg(all(target_os = "windows", not(test)))]
+        {
+            crate::pointer::inject_transfer_hotkey(host)?;
+            return Ok("sent".into());
+        }
+        #[cfg(not(all(target_os = "windows", not(test))))]
+        {
+            let target = if host { "host" } else { "peer" };
+            if platform() == "win32" {
+                Ok(self.win(target, serde_json::json!({})).await?.to_string())
+            } else {
+                self.run(self.input_helper(), &[target.into()]).await
+            }
         }
     }
     pub async fn point(&self, x: f64, y: f64) -> Result<()> {
+        self.point_with_nudge(x, y, (0, 0)).await
+    }
+    pub async fn point_with_nudge(&self, x: f64, y: f64, nudge: (i32, i32)) -> Result<()> {
         ensure!(x.is_finite() && y.is_finite(), "坐标无效");
-        if platform() == "win32" {
-            self.win(
-                "pointer",
-                serde_json::json!({"x":x.round() as i32,"y":y.round() as i32}),
-            )
-            .await?;
-        } else {
-            self.run(
-                self.input_helper(),
-                &["pointer".into(), x.to_string(), y.to_string()],
-            )
-            .await?;
+        #[cfg(all(target_os = "windows", not(test)))]
+        {
+            crate::pointer::set_cursor(crate::pointer::Point { x, y }, nudge)?;
+            return Ok(());
         }
-        Ok(())
+        #[cfg(all(target_os = "macos", not(test)))]
+        {
+            let _ = nudge;
+            crate::pointer::mac::point(crate::pointer::Point { x, y })?;
+            return Ok(());
+        }
+        #[cfg(not(any(
+            all(target_os = "windows", not(test)),
+            all(target_os = "macos", not(test))
+        )))]
+        {
+            let _ = nudge;
+            if platform() == "win32" {
+                self.win(
+                    "pointer",
+                    serde_json::json!({"x":x.round() as i32,"y":y.round() as i32}),
+                )
+                .await?;
+            } else {
+                self.run(
+                    self.input_helper(),
+                    &["pointer".into(), x.to_string(), y.to_string()],
+                )
+                .await?;
+            }
+            Ok(())
+        }
     }
     #[cfg(target_os = "macos")]
     pub(crate) fn return_cursor(

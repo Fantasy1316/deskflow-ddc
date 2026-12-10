@@ -87,7 +87,7 @@ const retainedAvailable = computed(
         </option>
       </select></label
     >
-    <p>
+    <p class="hint">
       每台电脑分别选择自己的独立屏幕。只有共用显示器时请选择“没有独立屏幕”；请勿将共用显示器选作独立屏幕。
     </p>
     <div v-if="displayedSide !== 'off'" class="inline-info">

@@ -103,6 +103,13 @@ export interface OutputDisplay extends CursorDisplay {
   mirrored?: boolean
   unavailableReason?: string | null
 }
+export interface ClipboardSyncNotice {
+  kind: 'syncing' | 'ready' | 'tooLarge' | 'failed'
+  label: string
+  bytes: number
+  percent?: number | null
+  message: string
+}
 export interface Snapshot {
   startup?: StartupPreferences
   startupRegistered?: boolean | null
@@ -151,6 +158,8 @@ export interface Snapshot {
   logs: LogEntry[]
   lastError: string | null
   preview: boolean
+  controlRttMs?: number | null
+  clipboardSync?: ClipboardSyncNotice | null
 }
 export type { Action } from './actions.js'
 import type { Action } from './actions.js'

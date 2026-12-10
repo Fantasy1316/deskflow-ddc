@@ -39,8 +39,14 @@ if action == "pointer" {
           x.isFinite, y.isFinite else { exit(2) }
     guard AXIsProcessTrusted() else { fputs("需要辅助功能权限才能定位鼠标\n", stderr); exit(3) }
     let target = CGPoint(x: x, y: y)
+    let source = CGEventSource(stateID: .hidSystemState)
+    source?.localEventsSuppressionInterval = 0.0
     guard CGWarpMouseCursorPosition(target) == .success else { fputs("无法定位鼠标\n", stderr); exit(6) }
-    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
+    if let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left) {
+        event.setIntegerValueField(.mouseEventDeltaX, value: 0)
+        event.setIntegerValueField(.mouseEventDeltaY, value: 0)
+        event.post(tap: .cghidEventTap)
+    }
     print("positioned")
     exit(0)
 }

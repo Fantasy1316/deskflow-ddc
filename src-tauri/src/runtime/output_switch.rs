@@ -215,7 +215,7 @@ impl Runtime {
     }
 
     pub(super) async fn command_output_switch(
-        &self,
+        self: &Arc<Self>,
         link: &Arc<Link>,
         requested: Option<String>,
     ) -> Result<()> {
@@ -318,6 +318,14 @@ impl Runtime {
                 self.log("error", &format!("{error:#}")).await;
             }
         }
+        let restore_owner = if result.is_ok() && target != s.device_id {
+            Some(target.as_str())
+        } else {
+            None
+        };
+        if self.current(link) {
+            self.sync_windows_provider_edge(link, restore_owner).await;
+        }
         self.command_pending.store(false, Ordering::Release);
         if self.current(link) {
             self.settle_display(&protection, Some(link), &target, result.is_ok())
@@ -340,7 +348,7 @@ impl Runtime {
         result
     }
 
-    pub async fn restore_output(&self, request: RestoreRequest) -> Result<()> {
+    pub async fn restore_output(self: &Arc<Self>, request: RestoreRequest) -> Result<()> {
         let link = self
             .link
             .lock()
@@ -403,6 +411,7 @@ impl Runtime {
         .await;
         self.publish_control(&link, result.as_ref().err().map(|e| format!("{e:#}")))
             .await;
+        self.sync_windows_provider_edge(&link, None).await;
         if result.is_ok() {
             self.log("info", "两端输出已请求恢复；当前实际输入未知，请用明确目标的按钮重试或使用显示器实体按键。").await;
         }

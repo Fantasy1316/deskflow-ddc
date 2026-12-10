@@ -62,10 +62,29 @@ jobs:
           path: .engine-cache
           key: engine-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**', 'scripts/prepare-windows-bundler.mjs', 'scripts/download-verified.mjs') }}
       - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja --no-progress -y
+          }
+          if (-not (Test-Path 'C:\Program Files\OpenSSL\include\openssl\ssl.h') -and -not (Test-Path 'C:\Program Files\OpenSSL-Win64\include\openssl\ssl.h')) {
+            choco install openssl --no-progress -y
+          }
       - if: runner.os == 'macOS'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
+          cache: true
+      - if: runner.os == 'Windows'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
           cache: true
       - run: pnpm prepare:engine
       - if: runner.os == 'Windows'

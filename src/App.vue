@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { platformLabel } from './shared/workspace'
+import { platformLabel, shortDeviceName } from './shared/workspace'
 import { computed, ref, shallowRef, watch } from 'vue'
 import AppIcon from './components/AppIcon.vue'
 import appIcon from './assets/app-icon.png'
@@ -32,11 +32,14 @@ const {
   saveAndStart,
 } = useBridge()
 const page = shallowRef('dashboard')
+const seenError = shallowRef<string | null>(null)
+const hasUnreadError = computed(() => !!state.value.lastError && state.value.lastError !== seenError.value)
 const pageScroll = ref<HTMLDivElement | null>(null)
 watch(
   page,
-  () => {
+  (next) => {
     pageScroll.value?.scrollTo({ top: 0 })
+    if (next === 'activity' && state.value.lastError) seenError.value = state.value.lastError
   },
   { flush: 'post' },
 )
@@ -62,7 +65,11 @@ const nav = computed(() =>
 watch(displayOnly, () => {
   if (displayOnly.value && ['pairing', 'files'].includes(page.value)) page.value = 'dashboard'
 })
-const title = computed(() => nav.value.find((item) => item.id === page.value)?.label ?? '工作台')
+const modeSummary = computed(() =>
+  displayOnly.value
+    ? '仅切换显示器'
+    : `完整共享 · ${state.value.config.role === 'host' ? '提供键鼠' : '接收键鼠'}`,
+)
 const connectionLabel = computed(() =>
   displayOnly.value
     ? state.value.running
@@ -103,7 +110,11 @@ const on = computed(() =>
           @click="page = item.id"
         >
           <AppIcon :name="item.icon" /><span>{{ item.label }}</span
-          ><span v-if="item.id === 'activity' && state.lastError" class="nav-alert"></span>
+          ><span
+            v-if="item.id === 'activity' && hasUnreadError"
+            class="nav-alert"
+            title="有新的错误记录"
+          ></span>
           <span
             v-if="
               item.id === 'files' && files.transfers.value.some((job) => job.status === 'pending')
@@ -116,7 +127,9 @@ const on = computed(() =>
         <div class="local-device">
           <span class="device-avatar"><AppIcon name="laptop" :size="20" /></span>
           <div>
-            <strong>{{ state.config.deviceName }}</strong
+            <strong :title="state.config.deviceName">{{
+              shortDeviceName(state.config.deviceName)
+            }}</strong
             ><small>{{ platformLabel(state.platform) }} · 本机</small>
           </div>
         </div>
@@ -128,18 +141,19 @@ const on = computed(() =>
     <div class="main-area">
       <header class="topbar">
         <div class="breadcrumb">
-          <strong>{{ title }}</strong>
+          <span class="mode-summary">{{ modeSummary }}</span>
         </div>
         <div class="topbar-actions">
           <span :class="['status-pill', { online: on }]"><i></i>{{ connectionLabel }}</span>
           <button
             v-if="state.running || state.switching || emergencyBusy"
             class="button secondary compact stop-sharing"
+            :title="displayOnly ? '停用显示器切换' : '停止共享并恢复输出'"
             :disabled="emergencyBusy"
             @click="act({ type: 'emergencyStop' })"
           >
             <AppIcon name="power" :size="16" />{{
-              emergencyBusy ? '正在恢复…' : displayOnly ? '停用切换' : '停止共享并恢复输出'
+              emergencyBusy ? '正在恢复…' : displayOnly ? '停用切换' : '停止共享'
             }}
           </button>
           <RecoveryHelp
@@ -182,7 +196,6 @@ const on = computed(() =>
             :state="state"
             :busy="busy"
             :display-configured="displayConfigured"
-            :execute="act"
             @action="act"
             @navigate="page = $event"
             @switch="act({ type: 'switch', target: $event })"
@@ -206,6 +219,7 @@ const on = computed(() =>
             v-else-if="page === 'sharing' && displayOnly"
             :state="state"
             :busy="busy"
+            :execute="act"
             @action="act"
           />
           <SharingPanel
@@ -213,6 +227,7 @@ const on = computed(() =>
             :state="state"
             :busy="busy"
             :checking-accessibility="pendingAction === 'checkAccessibility'"
+            :execute="act"
             @action="act"
           />
           <ActivityPanel

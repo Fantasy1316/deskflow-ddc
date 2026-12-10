@@ -73,24 +73,35 @@ pub(crate) fn target(
         + ((cross - origin) / (span - 1.0).max(1.0)).clamp(0.0, 1.0) * (size - 1.0).max(0.0)
         + delta;
     let inset = 2.0_f64.min(retained.width / 4.0).min(retained.height / 4.0);
+    // When `entry` is known (native return from the far outer edge), preserve
+    // all inward motion since crossing. During poll recovery (`entry == None`),
+    // only treat small outer-edge distances (<= 96px) as inward overshoot; a
+    // cursor that leaked slightly past the inner seam must land back on the
+    // seam edge instead of being slammed to the far side of the retained panel.
+    let inward = |distance: f64| {
+        let clamped = distance.max(0.0);
+        if entry.is_none() && clamped > 96.0 {
+            0.0
+        } else {
+            clamped
+        }
+    };
     let point = match side {
         "left" => Point {
-            x: retained.x + retained.width - inset - (all.x + all.width - 1.0 - current.x).max(0.0),
+            x: retained.x + retained.width - inset - inward(all.x + all.width - 1.0 - current.x),
             y: cross,
         },
         "right" => Point {
-            x: retained.x + inset + (current.x - all.x).max(0.0),
+            x: retained.x + inset + inward(current.x - all.x),
             y: cross,
         },
         "top" => Point {
             x: cross,
-            y: retained.y + retained.height
-                - inset
-                - (all.y + all.height - 1.0 - current.y).max(0.0),
+            y: retained.y + retained.height - inset - inward(all.y + all.height - 1.0 - current.y),
         },
         "bottom" => Point {
             x: cross,
-            y: retained.y + inset + (current.y - all.y).max(0.0),
+            y: retained.y + inset + inward(current.y - all.y),
         },
         _ => unreachable!(),
     };
@@ -402,6 +413,85 @@ mod tests {
             .await
             .unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn poll_recovery_near_inner_seam_never_slams_to_opposite_edge() {
+        let mac_panels = vec![
+            panel("1", true, 0.0, 0.0, 1352.0, 878.0),
+            panel("2", false, 1352.0, 80.0, 1920.0, 1080.0),
+        ];
+        // Cursor leaked 8px past the seam onto the shared screen (x = 1360);
+        // poll recovery (`entry = None`) must land back near x = 1350, never x = 2.
+        let leaked = Point {
+            x: 1360.0,
+            y: 420.0,
+        };
+        let landed = target(&mac_panels, &mac_panels[0].bounds, "left", None, leaked)
+            .unwrap()
+            .unwrap();
+        assert_eq!(landed.x, 1350.0);
+
+        // Symmetric checks for right, top, and bottom layouts.
+        let right_panels = vec![
+            panel("shared", false, 0.0, 0.0, 1920.0, 1080.0),
+            panel("retained", true, 1920.0, 0.0, 1352.0, 878.0),
+        ];
+        assert_eq!(
+            target(
+                &right_panels,
+                &right_panels[1].bounds,
+                "right",
+                None,
+                Point {
+                    x: 1912.0,
+                    y: 420.0
+                }
+            )
+            .unwrap()
+            .unwrap()
+            .x,
+            1922.0
+        );
+
+        let top_panels = vec![
+            panel("retained", true, 0.0, 0.0, 1352.0, 878.0),
+            panel("shared", false, 0.0, 878.0, 1920.0, 1080.0),
+        ];
+        assert_eq!(
+            target(
+                &top_panels,
+                &top_panels[0].bounds,
+                "top",
+                None,
+                Point { x: 600.0, y: 886.0 }
+            )
+            .unwrap()
+            .unwrap()
+            .y,
+            876.0
+        );
+
+        let bottom_panels = vec![
+            panel("shared", false, 0.0, 0.0, 1920.0, 1080.0),
+            panel("retained", true, 0.0, 1080.0, 1352.0, 878.0),
+        ];
+        assert_eq!(
+            target(
+                &bottom_panels,
+                &bottom_panels[1].bounds,
+                "bottom",
+                None,
+                Point {
+                    x: 600.0,
+                    y: 1072.0
+                }
+            )
+            .unwrap()
+            .unwrap()
+            .y,
+            1082.0
         );
     }
 }

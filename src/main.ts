@@ -4,6 +4,18 @@ import './style.css'
 import type { RendererError } from './shared/types'
 import { installTauriBridge } from './transport/tauri'
 window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true })
+window.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.key === 'Tab') document.documentElement.classList.add('keyboard-nav')
+  },
+  { capture: true },
+)
+window.addEventListener(
+  'pointerdown',
+  () => document.documentElement.classList.remove('keyboard-nav'),
+  { capture: true },
+)
 function reportError(error: unknown, source: RendererError['source']) {
   const detail =
     error instanceof Error

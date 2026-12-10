@@ -1,4 +1,5 @@
 import { prepareMacCore } from './prepare-engine-macos.mjs'
+import { prepareWindowsCore } from './prepare-engine-windows.mjs'
 import { prepareLinux } from './prepare-engine-linux.mjs'
 import { downloadVerified } from './download-verified.mjs'
 import { macArchitecture, verifyMacArchitecture } from './macos-architecture.mjs'
@@ -70,8 +71,9 @@ if (platform === 'linux') {
   process.exit(0)
 }
 const asset = assets[platform === 'darwin' ? `darwin-${arch}` : platform]
+const officialWinFallback = process.argv.includes('--official-win-fallback')
 const archive =
-  platform === 'darwin'
+  platform === 'darwin' || (platform === 'win32' && !officialWinFallback)
     ? null
     : download(
         asset.name,
@@ -91,6 +93,12 @@ try {
     patched = prepareMacCore({ root, cache, source, sourceRevision, target, arch })
     const nativeFiles = verifyMacArchitecture(join(target, 'Deskflow.app'), arch)
     console.log(`Verified ${nativeFiles} native engine files for macOS/${arch}`)
+  } else if (!officialWinFallback) {
+    if (process.platform !== 'win32')
+      throw new Error(
+        'Windows engine preparation requires a Windows build host (pass --official-win-fallback only for unpatched cross-packaging tests)',
+      )
+    patched = prepareWindowsCore({ root, cache, source, sourceRevision, target, arch })
   } else {
     if (process.platform === 'win32') {
       const script = join(staging, 'extract.ps1')
@@ -162,12 +170,12 @@ try {
         archiveSha256,
         sourceRevision,
         sourceSha256: digest(source),
-        upstreamArchiveSha256: platform === 'darwin' ? digest(source) : asset.sha256,
+        upstreamArchiveSha256: patched ? digest(source) : asset.sha256,
         ...(patched
           ? {
               patchSha256: patched.patchSha256,
               qtVersion: patched.qtVersion,
-              opensslVersion: patched.opensslVersion,
+              ...(patched.opensslVersion ? { opensslVersion: patched.opensslVersion } : {}),
             }
           : {}),
       },

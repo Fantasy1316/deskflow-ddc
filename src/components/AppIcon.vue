@@ -72,5 +72,5 @@ const icons = {
 defineProps<{ name: keyof typeof icons; size?: number }>()
 </script>
 <template>
-  <component :is="icons[name]" :size="size ?? 20" :stroke-width="1.7" aria-hidden="true" />
+  <component :is="icons[name]" :size="size ?? 18" :stroke-width="1.5" aria-hidden="true" />
 </template>

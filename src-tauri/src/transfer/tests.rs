@@ -122,6 +122,7 @@ async fn exchange(
     let options = delivery::Options {
         journal: journal_dir.join(format!("{}.delivery", r.offer.id)),
         resolve: Arc::new(|_| Box::pin(async { Ok(Decision::Replace) })),
+        fsync: true,
     };
     let result = tokio::select! {biased;_=cancel.cancelled()=>Err(anyhow::anyhow!("test interruption")),r=stream::receive(&mut w,&r,&cancel,progress,Arc::new(|_| {}),&options)=>r};
     drop(w);

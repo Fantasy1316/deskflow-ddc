@@ -223,7 +223,26 @@ impl Runtime {
             return;
         }
         let s = self.snapshot().await;
-        self.trace("engine.transition", json!({"session":link.id,"from":change.from,"to":change.to,"position":change.position,"active":s.active_device_id,"display":s.display_device_id,"commandPending":self.command_pending.load(Ordering::Acquire)})).await;
+        let host_cursor = pointer::cursor().ok();
+        self.trace(
+            "engine.transition",
+            json!({
+                "session": link.id,
+                "from": change.from,
+                "to": change.to,
+                "position": change.position,
+                "hostCursor": host_cursor,
+                "active": s.active_device_id,
+                "display": s.display_device_id,
+                "displayStatus": s.display_status,
+                "layout": s.session_layout,
+                "retainedDisplayId": s.config.retained_display_id,
+                "peerRetained": s.peer.as_ref().map(|p| p.retained_display),
+                "displays": s.cursor_displays.iter().map(|p| json!({"id": p.id, "internal": p.internal, "bounds": p.bounds})).collect::<Vec<_>>(),
+                "commandPending": self.command_pending.load(Ordering::Acquire),
+            }),
+        )
+        .await;
         let Some(peer) = &s.peer else { return };
         if ![s.device_id.as_str(), peer.id.as_str()].contains(&change.from.as_str())
             || ![s.device_id.as_str(), peer.id.as_str()].contains(&change.to.as_str())
@@ -468,8 +487,13 @@ impl Runtime {
             s.peer.as_ref().is_some_and(|p| p.retained_display)
         };
         let gated_edge = manual && !retained;
-        let native_edge =
-            cfg!(target_os = "macos") && gated_edge && cross.is_some() && target != s.device_id;
+        let open_peer_edge =
+            gated_edge && target != s.device_id && self.engine_provider_edges().await.outgoing;
+        let native_edge = cfg!(target_os = "macos")
+            && gated_edge
+            && !open_peer_edge
+            && cross.is_some()
+            && target != s.device_id;
         if !self.command_pending.load(Ordering::Acquire) && manual {
             ensure!(
                 retained
@@ -486,17 +510,50 @@ impl Runtime {
         );
         let started = std::time::Instant::now();
         let generation = link.input_generation.load(Ordering::Acquire);
+        self.trace(
+            "input.transferStarted",
+            json!({
+                "session": link.id,
+                "target": target,
+                "cross": cross,
+                "gatedEdge": gated_edge,
+                "openPeerEdge": open_peer_edge,
+                "nativeEdge": native_edge,
+                "cursor": pointer::cursor().ok(),
+                "layout": s.session_layout,
+                "display": s.display_device_id,
+                "retained": retained,
+            }),
+        )
+        .await;
         let result=async {
             if self.command_pending.load(Ordering::Acquire) { self.disable_primary_route()?; }
             let mut completed=self.completed.subscribe();
             ensure!(self.current(link),"共享会话已结束");
+            let mut edge_retry: Option<(Point, Point, (i32, i32), String)> = None;
             if native_edge {
                 #[cfg(target_os = "macos")]
                 self.cross_visible_native_edge(link, &target, cross.unwrap()).await?;
-            } else if let Some(position)=cross.filter(|_| !gated_edge && target != s.device_id) {
+            } else if let Some(position)=cross.filter(|_| (!gated_edge || open_peer_edge) && target != s.device_id) {
                 let side=s.session_layout.as_ref().context("未设置布局")?.host_side.as_str();
-                let p=pointer::exit(&s.cursor_displays,side,position)?;
-                self.platform.point(p.x,p.y).await?;
+                let (inside, exit)=pointer::edge_approach(&s.cursor_displays,side,position)?;
+                let nudge = pointer::edge_exit_nudge(side);
+                let on_exit_edge = |current: Point| {
+                    if matches!(side, "left" | "right") {
+                        (current.x - exit.x).abs() < 2.0
+                    } else {
+                        (current.y - exit.y).abs() < 2.0
+                    }
+                };
+                if open_peer_edge && pointer::cursor().ok().is_some_and(on_exit_edge) {
+                    self.platform.point(inside.x,inside.y).await?;
+                    tokio::time::sleep(Duration::from_millis(16)).await;
+                }
+                self.trace("input.nativeEdgeExit", json!({"session":link.id,"target":target,"openPeerEdge":open_peer_edge,"fraction":position,"exit":exit,"nudge":nudge})).await;
+                self.platform.point_with_nudge(exit.x,exit.y,nudge).await?;
+                if open_peer_edge {
+                    edge_retry = Some((inside, exit, nudge, side.to_owned()));
+                }
             } else { self.post_input_switch(link,&target,target==s.device_id).await?; }
             drop(effects);
             let wait=async {
@@ -507,21 +564,55 @@ impl Runtime {
                     }
                 }
             };
-            tokio::select! {
-                _=link.session.closed.cancelled()=>bail!("共享会话已结束"),
-                result=tokio::time::timeout(Duration::from_secs(12),wait)=>result.context("未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志")?,
-            }?;
+            let entry_point = if let Some((inside, exit, nudge, side)) = edge_retry {
+                tokio::pin!(wait);
+                let first = tokio::select! {
+                    _=link.session.closed.cancelled()=>bail!("共享会话已结束"),
+                    result=tokio::time::timeout(Duration::from_millis(200), &mut wait)=>result,
+                };
+                match first {
+                    Ok(done) => done?,
+                    Err(_) => {
+                        self.trace("input.nativeEdgeRetry", json!({"session":link.id,"target":target,"exit":exit,"nudge":nudge})).await;
+                        let _ = self.platform.point(inside.x, inside.y).await;
+                        tokio::time::sleep(Duration::from_millis(16)).await;
+                        let _ = self.platform.point_with_nudge(exit.x, exit.y, nudge).await;
+                        let second = tokio::select! {
+                            _=link.session.closed.cancelled()=>bail!("共享会话已结束"),
+                            result=tokio::time::timeout(Duration::from_millis(400), &mut wait)=>result,
+                        };
+                        match second {
+                            Ok(done) => done?,
+                            Err(_) => {
+                                // Pull cursor back onto the retained display immediately so it
+                                // is never stranded on an invisible shared monitor.
+                                if let Some(panel) = pointer::selected(&s.cursor_displays, &s.config.retained_display_id) {
+                                    let back = pointer::landing(&panel.bounds, exit, &side);
+                                    let _ = self.platform.point(back.x, back.y).await;
+                                }
+                                bail!("未收到 Deskflow 边缘穿屏确认，已将鼠标拉回当前屏幕");
+                            }
+                        }
+                    }
+                }
+            } else {
+                tokio::select! {
+                    _=link.session.closed.cancelled()=>bail!("共享会话已结束"),
+                    result=tokio::time::timeout(Duration::from_secs(12),wait)=>result.context("未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志")?,
+                }?
+            };
             ensure!(link.input_generation.load(Ordering::Acquire) == generation && self.snapshot().await.engine == "ready", "键鼠连接已中断，请等待重新连接");
-            if let Some(position) = cross.filter(|_| gated_edge && !native_edge) {
-                // This destination has no unconditional native edge. Transfer
-                // only after the visibility check above, then restore its entry
-                // fraction instead of using Deskflow's previous jump position.
+            if let Some(position) = cross.filter(|_| gated_edge && !native_edge && !open_peer_edge) {
+                // Only adjust the provider's own OS cursor when returning to a
+                // shared-only provider. Never warp a remote receiver's OS cursor
+                // after a jump hotkey: Deskflow Server owns the receiver position
+                // and immediately overwrites it with absolute coordinates on the
+                // next mouse move, causing cursor snap-back and drift.
                 ensure!(self.current(link) && self.snapshot().await.active_device_id.as_ref() == Some(&target), "键鼠归属已变化，取消鼠标落点");
                 if target == s.device_id {
                     let _effects = self.effects.lock().await;
-                    self.place_shared_pointer(link, position).await?;
-                } else {
-                    link.session.request("place-shared-pointer", json!(position), Duration::from_secs(5)).await?;
+                    self.place_shared_pointer_after_entry(link, position, entry_point)
+                        .await?;
                 }
             }
             Ok(())
@@ -553,11 +644,15 @@ impl Runtime {
         .await;
         result
     }
-    pub(super) async fn command_switch(&self, link: &Arc<Link>, target: String) -> Result<()> {
+    pub(super) async fn command_switch(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        target: String,
+    ) -> Result<()> {
         self.command_switch_target(link, Some(target)).await
     }
     pub(super) async fn command_switch_target(
-        &self,
+        self: &Arc<Self>,
         link: &Arc<Link>,
         target: Option<String>,
     ) -> Result<()> {
@@ -656,6 +751,14 @@ impl Runtime {
             result
         }
         .await;
+        let restore_owner = if result.is_ok() && target != s.device_id {
+            Some(target.as_str())
+        } else {
+            None
+        };
+        if self.current(link) {
+            self.sync_windows_provider_edge(link, restore_owner).await;
+        }
         self.command_pending.store(false, Ordering::Release);
         if self.current(link) {
             self.settle_display(&protection, Some(link), &target, result.is_ok())
@@ -675,7 +778,7 @@ impl Runtime {
         }
         result
     }
-    pub async fn switch_to(&self, local: bool) -> Result<()> {
+    pub async fn switch_to(self: &Arc<Self>, local: bool) -> Result<()> {
         if self.snapshot().await.config.mode == OperationMode::DisplayOnly {
             return self.switch_display_only(Some(local)).await;
         }
@@ -703,7 +806,7 @@ impl Runtime {
                 .map(|_| ())
         }
     }
-    pub async fn toggle(&self) -> Result<()> {
+    pub async fn toggle(self: &Arc<Self>) -> Result<()> {
         if self.snapshot().await.config.mode == OperationMode::DisplayOnly {
             return self.switch_display_only(None).await;
         }
@@ -1134,6 +1237,140 @@ mod tests {
             }
             remote.close();
             receiver.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn open_peer_edge_uses_native_exit_without_hotkey_or_remote_warp() {
+        for side in ["left", "right", "top", "bottom"] {
+            let directory = tempfile::tempdir().unwrap();
+            let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+            let local = runtime.snapshot().await.device_id;
+            let peer = uuid::Uuid::new_v4().to_string();
+            {
+                let mut i = runtime.inner.lock().await;
+                i.state.engine = "ready".into();
+                i.state.config.layout_side = side.into();
+                i.state.config.cross_screen_video = "manual".into();
+                i.state.config.retained_display_id = "retained".into();
+                i.state.cursor_displays = vec![
+                    Panel {
+                        id: "retained".into(),
+                        name: "DISPLAY1".into(),
+                        internal: false,
+                        bounds: crate::pointer::Bounds {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 3840.0,
+                            height: 2160.0,
+                        },
+                    },
+                    Panel {
+                        id: "shared".into(),
+                        name: "DISPLAY2".into(),
+                        internal: false,
+                        bounds: crate::pointer::Bounds {
+                            x: 3840.0,
+                            y: 0.0,
+                            width: 3840.0,
+                            height: 2160.0,
+                        },
+                    },
+                ];
+                i.state.session_layout = Some(Layout {
+                    host_side: side.into(),
+                    video: "manual".into(),
+                });
+                i.state.active_device_id = Some(local.clone());
+                i.state.display_device_id = Some(peer.clone());
+                i.state.last_display_device_id = Some(peer.clone());
+                i.state.display_status = "commanded".into();
+                i.state.peer = Some(Peer {
+                    id: peer.clone(),
+                    name: "Mac".into(),
+                    platform: "darwin".into(),
+                    fingerprint: "a".repeat(64),
+                    file_transfer: false,
+                    lock_control: false,
+                    input_configured: true,
+                    retained_display: false,
+                    modifier_mapping: ModifierMapping::Original,
+                });
+            }
+            *runtime.engine.lock().await =
+                Some(Engine::test_with_provider_edges(engine::ProviderEdges {
+                    outgoing: true,
+                    incoming: false,
+                }));
+            let native = runtime.platform.resources.join("native/bin");
+            std::fs::create_dir_all(&native).unwrap();
+            let helper = native.join("mac-hotkey");
+            // Reject any jump hotkey (`host` or `peer`); only `pointer` is allowed.
+            std::fs::write(
+                &helper,
+                "#!/bin/sh\n[ \"$1\" = pointer ] || exit 9\necho \"$*\" >> \"$0.calls\"\necho positioned\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let (remote, mut requests) =
+                super::super::pointer_bridge::tests::attach_with_requests(&runtime).await;
+            let link = runtime.link.lock().await.clone().unwrap();
+            let observing = runtime.clone();
+            let context = link.clone();
+            let marker = helper.with_extension("calls");
+            let from = local.clone();
+            let to = peer.clone();
+            let observer = tokio::spawn(async move {
+                tokio::time::timeout(Duration::from_secs(3), async {
+                    while !marker.exists() {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .unwrap();
+                observing
+                    .observe_transition(
+                        &context,
+                        Transition {
+                            from,
+                            to,
+                            position: Some(Point { x: 0.0, y: 720.0 }),
+                        },
+                    )
+                    .await;
+            });
+            runtime
+                .keyboard_switch(&link, peer.clone(), Some(0.5))
+                .await
+                .unwrap();
+            observer.await.unwrap();
+            let state = runtime.snapshot().await;
+            assert_eq!(state.active_device_id.as_deref(), Some(peer.as_str()));
+            assert_eq!(state.display_device_id.as_deref(), Some(peer.as_str()));
+            let calls = std::fs::read_to_string(helper.with_extension("calls")).unwrap();
+            let last = calls.lines().last().unwrap();
+            let expected_exit = pointer::exit(&state.cursor_displays, side, 0.5).unwrap();
+            assert_eq!(
+                last,
+                format!("pointer {} {}", expected_exit.x, expected_exit.y),
+                "{side}"
+            );
+            while let Ok(message) = requests.try_recv() {
+                assert!(
+                    matches!(message, Incoming::Event { .. }),
+                    "Open peer edge must never send remote place-shared-pointer RPC"
+                );
+            }
+            runtime
+                .engine
+                .lock()
+                .await
+                .as_mut()
+                .unwrap()
+                .stop()
+                .await
+                .unwrap();
+            remote.close();
         }
     }
 }

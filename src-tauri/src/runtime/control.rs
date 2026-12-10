@@ -835,6 +835,8 @@ impl Runtime {
         self.active_session
             .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
             .ok();
+        drop(i);
+        self.clear_clipboard_session().await;
         self.publish();
     }
     pub(super) async fn request(
@@ -917,6 +919,32 @@ impl Runtime {
                 self.transfers
                     .incoming(invitation, link.address, peer.id, peer.name)?;
                 Ok(json!(true))
+            }
+            "clipboard-files-announce" => {
+                ensure!(
+                    peer.clipboard_file_protocol == crate::clipboard_files::PROTOCOL,
+                    "对端未声明剪贴板文件同步协议"
+                );
+                let offer: crate::transfer::ClipboardOffer = serde_json::from_value(payload)?;
+                self.handle_clipboard_files_announce(link, offer).await?;
+                Ok(json!(true))
+            }
+            "clipboard-files-clear" => {
+                ensure!(
+                    peer.clipboard_file_protocol == crate::clipboard_files::PROTOCOL,
+                    "对端未声明剪贴板文件同步协议"
+                );
+                self.handle_clipboard_files_clear(link).await?;
+                Ok(json!(true))
+            }
+            "clipboard-files-pull" => {
+                ensure!(
+                    peer.clipboard_file_protocol == crate::clipboard_files::PROTOCOL,
+                    "对端未声明剪贴板文件同步协议"
+                );
+                let id: uuid::Uuid = serde_json::from_value(payload)?;
+                let invite = self.handle_clipboard_files_pull(link, id).await?;
+                Ok(serde_json::to_value(invite)?)
             }
             "ping" => Ok(json!("pong")),
             "detect-display-source" => {
@@ -1068,15 +1096,25 @@ impl Runtime {
                     "只有接收端接受提供端的鼠标落点请求"
                 );
                 let position: f64 = serde_json::from_value(payload)?;
+                self.trace(
+                    "input.sharedPointerRequested",
+                    json!({"session":link.id,"position":position}),
+                )
+                .await;
                 self.place_shared_pointer(link, position).await?;
                 Ok(json!(true))
             }
             "cross-screen" => {
                 let s = self.snapshot().await;
+                ensure!(s.config.role == "host" && keep_mode(&s), "当前不能跨屏");
+                // When the host's native incoming edge is open, Deskflow can
+                // switch input back to the host milliseconds before the client's
+                // 16ms pointer poll RPC arrives. Treat that race as idempotent.
+                if s.active_device_id.as_deref() == Some(&s.device_id) {
+                    return Ok(json!(true));
+                }
                 ensure!(
-                    s.config.role == "host"
-                        && keep_mode(&s)
-                        && s.active_device_id.as_deref() == Some(&peer.id.to_string()),
+                    s.active_device_id.as_deref() == Some(&peer.id.to_string()),
                     "当前不能跨屏"
                 );
                 // Null remains accepted for older peers; new peers preserve

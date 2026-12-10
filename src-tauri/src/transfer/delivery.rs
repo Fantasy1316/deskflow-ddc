@@ -35,6 +35,7 @@ pub type Resolver =
 pub struct Options {
     pub journal: PathBuf,
     pub resolve: Resolver,
+    pub fsync: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Node {
@@ -434,6 +435,7 @@ mod tests {
             let options = Options {
                 journal: f.journal.clone(),
                 resolve: Arc::new(|_| panic!("already committed")),
+                fsync: true,
             };
             assert!(recover(&f.record, &options).unwrap());
             assert_eq!(std::fs::read(target).unwrap(), b"incoming");

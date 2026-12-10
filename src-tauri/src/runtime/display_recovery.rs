@@ -16,12 +16,16 @@ impl std::error::Error for ReadbackUnavailable {}
 pub(super) struct DisplayRecovery {
     pending: Option<Instant>,
     detected: Option<Instant>,
+    last_pending_error: Option<String>,
+    last_pending_logged: Option<Instant>,
 }
 
 impl DisplayRecovery {
     pub(super) fn mark(&mut self) {
         self.pending = Some(Instant::now());
         self.detected = None;
+        self.last_pending_error = None;
+        self.last_pending_logged = None;
     }
 
     pub(super) fn pending(&self) -> Option<Instant> {
@@ -33,6 +37,23 @@ impl DisplayRecovery {
         if self.pending == Some(token) {
             self.pending = None;
             self.detected = None;
+            self.last_pending_error = None;
+            self.last_pending_logged = None;
+        }
+    }
+
+    pub(super) fn should_log_pending(&mut self, error: &str) -> bool {
+        let now = Instant::now();
+        let changed = self.last_pending_error.as_deref() != Some(error);
+        let expired = self
+            .last_pending_logged
+            .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(60));
+        if changed || expired {
+            self.last_pending_error = Some(error.to_owned());
+            self.last_pending_logged = Some(now);
+            true
+        } else {
+            false
         }
     }
 }
@@ -91,7 +112,7 @@ impl Runtime {
         Ok(source)
     }
 
-    pub(super) async fn refresh_display_after_resume(&self) {
+    pub(super) async fn refresh_display_after_resume(self: &Arc<Self>) {
         if !self.system_events.ready() {
             return;
         }
@@ -143,13 +164,16 @@ impl Runtime {
             return;
         };
         match self.detect_resumed_source(&link, token).await {
-            Ok(_) => self.publish_control(&link, None).await,
+            Ok(_) => {
+                self.publish_control(&link, None).await;
+                self.sync_windows_provider_edge(&link, None).await;
+            }
             Err(error) => {
-                self.trace(
-                    "display.resumeReadPending",
-                    json!({"error":error.to_string()}),
-                )
-                .await;
+                let message = error.to_string();
+                if self.display_recovery.lock().await.should_log_pending(&message) {
+                    self.trace("display.resumeReadPending", json!({"error": message}))
+                        .await;
+                }
             }
         }
     }
@@ -583,5 +607,16 @@ mod tests {
             state.pending().is_some(),
             "An unread source must not expire into cached routing"
         );
+    }
+
+    #[test]
+    fn pending_log_deduplicates_identical_errors_and_resets_on_change_or_mark() {
+        let mut state = DisplayRecovery::default();
+        assert!(state.should_log_pending("ddc timeout"));
+        assert!(!state.should_log_pending("ddc timeout"));
+        assert!(state.should_log_pending("display disconnected"));
+        assert!(!state.should_log_pending("display disconnected"));
+        state.mark();
+        assert!(state.should_log_pending("display disconnected"));
     }
 }

@@ -2,7 +2,12 @@
 import { computed } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import type { Snapshot } from '../../shared/types'
-import { deviceName, displayMappingValid, pictureCommandLabel } from '../../shared/workspace'
+import {
+  deviceName,
+  displayMappingValid,
+  pictureCommandLabel,
+  shortDeviceName,
+} from '../../shared/workspace'
 const props = defineProps<{ state: Snapshot; busy: boolean }>()
 defineEmits<{ switch: [target: 'local' | 'peer']; lockPeer: []; navigate: [page: string] }>()
 const displayOnly = computed(() => props.state.config.mode === 'display-only')
@@ -17,6 +22,32 @@ const disabled = computed(
     props.busy ||
     props.state.switching ||
     props.state.displaySource?.kind === 'checking',
+)
+const localDisplayName = computed(() => shortDeviceName(props.state.config.deviceName))
+const peerDisplayName = computed(() =>
+  displayOnly.value ? '另一输入设备' : shortDeviceName(props.state.peer?.name) || '另一台电脑',
+)
+const localHasInput = computed(
+  () => !displayOnly.value && ready.value && props.state.activeDeviceId === props.state.deviceId,
+)
+const peerHasInput = computed(
+  () =>
+    !displayOnly.value &&
+    ready.value &&
+    !!props.state.peer?.id &&
+    props.state.activeDeviceId === props.state.peer.id,
+)
+const localHasPicture = computed(() =>
+  props.state.displayStatus === 'commanded' &&
+  (displayOnly.value
+    ? props.state.displayTarget === 'local'
+    : props.state.displayDeviceId === props.state.deviceId),
+)
+const peerHasPicture = computed(() =>
+  props.state.displayStatus === 'commanded' &&
+  (displayOnly.value
+    ? props.state.displayTarget === 'peer'
+    : !!props.state.peer?.id && props.state.displayDeviceId === props.state.peer.id),
 )
 const activeName = computed(() =>
   props.state.activeDeviceId
@@ -33,10 +64,10 @@ const controlLabel = computed(() =>
       : '键鼠：' + activeName.value,
 )
 const localActionLabel = computed(() =>
-  displayOnly.value ? '切到本机输入' : '切到 ' + props.state.config.deviceName,
+  displayOnly.value ? '切到本机输入' : '切到 ' + localDisplayName.value,
 )
 const peerActionLabel = computed(() =>
-  displayOnly.value ? '切到另一输入' : '切到 ' + (props.state.peer?.name || '另一台电脑'),
+  displayOnly.value ? '切到另一输入' : '切到 ' + peerDisplayName.value,
 )
 const monitorName = computed(
   () =>
@@ -67,6 +98,18 @@ const connectionLabel = computed(() =>
             ? '等待建立连接'
             : '尚未开始共享',
 )
+const rttTone = computed(() => {
+  const ms = props.state.controlRttMs
+  if (ms == null || ms <= 0) return ''
+  if (ms < 15) return 'good'
+  if (ms <= 50) return 'warn'
+  return 'slow'
+})
+const clipboardProgress = computed(() => {
+  const sync = props.state.clipboardSync
+  if (!sync || sync.kind !== 'syncing') return 0
+  return Math.max(0, Math.min(100, sync.percent ?? 0))
+})
 </script>
 <template>
   <section class="workspace-card" aria-labelledby="workspace-title">
@@ -74,28 +117,48 @@ const connectionLabel = computed(() =>
       <h2 id="workspace-title" class="subtle-label">
         <i class="tiny-dot" :class="{ on: ready }"></i>共享工作空间
       </h2>
-      <span class="light-badge">{{ connectionLabel }}</span>
+      <div class="caption-badges">
+        <span
+          v-if="!displayOnly && ready && state.controlRttMs != null && state.controlRttMs > 0"
+          :class="['rtt-badge', rttTone]"
+          title="局域网控制链路延迟"
+        >
+          <i></i>{{ state.controlRttMs }} ms
+        </span>
+        <span class="light-badge">{{ connectionLabel }}</span>
+      </div>
     </div>
     <div class="workspace-visual">
-      <div class="computer-node">
-        <div class="computer-icon local">
+      <button
+        type="button"
+        :class="['computer-node', { active: localHasInput || localHasPicture, clickable: !disabled }]"
+        :disabled="disabled"
+        :title="disabled ? state.config.deviceName : `点击切换到 ${localDisplayName}`"
+        @click="$emit('switch', 'local')"
+      >
+        <div :class="['computer-icon', 'local', { focused: localHasInput }]">
           <AppIcon name="laptop" :size="34" /><span class="node-dot" :class="{ on: ready }"></span>
         </div>
-        <strong :title="state.config.deviceName">{{ state.config.deviceName }}</strong
+        <strong :title="state.config.deviceName">{{ localDisplayName }}</strong
         ><small
           >本机 ·
           {{
             displayOnly ? '仅控制输入源' : state.config.role === 'host' ? '提供键鼠' : '接收键鼠'
           }}</small
-        ><span class="input-badge"
-          >输入源
-          {{
-            state.config.displayMethod === 'signal'
-              ? '自动选源'
-              : (state.config.localInput ?? '待配置')
-          }}</span
         >
-      </div>
+        <div class="node-badges">
+          <span v-if="localHasInput" class="state-chip input">键鼠</span>
+          <span v-if="localHasPicture" class="state-chip picture">画面</span>
+          <span class="input-badge"
+            >输入源
+            {{
+              state.config.displayMethod === 'signal'
+                ? '自动选源'
+                : (state.config.localInput ?? '待配置')
+            }}</span
+          >
+        </div>
+      </button>
       <div class="connection-line" aria-hidden="true">
         <span></span><AppIcon name="switch" :size="18" /><span></span>
       </div>
@@ -119,30 +182,47 @@ const connectionLabel = computed(() =>
       <div class="connection-line" aria-hidden="true">
         <span></span><AppIcon name="switch" :size="18" /><span></span>
       </div>
-      <div class="computer-node">
-        <div class="computer-icon">
+      <button
+        type="button"
+        :class="['computer-node', { active: peerHasInput || peerHasPicture, clickable: !disabled }]"
+        :disabled="disabled"
+        :title="
+          disabled
+            ? displayOnly
+              ? '另一输入设备'
+              : state.peer?.name || '另一台电脑'
+            : `点击切换到 ${peerDisplayName}`
+        "
+        @click="$emit('switch', 'peer')"
+      >
+        <div :class="['computer-icon', { focused: peerHasInput }]">
           <AppIcon name="laptop" :size="34" /><span
             class="node-dot"
             :class="{ on: state.connected }"
           ></span>
         </div>
         <strong :title="displayOnly ? '另一输入设备' : state.peer?.name || '另一台电脑'">{{
-          displayOnly ? '另一输入设备' : state.peer?.name || '另一台电脑'
+          peerDisplayName
         }}</strong
         ><small
           >{{ displayOnly ? '无需运行对端应用' : state.connected ? '已连接' : '等待连接'
           }}<template v-if="!displayOnly">
             · {{ state.config.role === 'host' ? '接收键鼠' : '提供键鼠' }}</template
           ></small
-        ><span class="input-badge"
-          >输入源
-          {{
-            state.config.displayMethod === 'signal'
-              ? '自动选源'
-              : (state.config.peerInput ?? '待配置')
-          }}</span
         >
-      </div>
+        <div class="node-badges">
+          <span v-if="peerHasInput" class="state-chip input">键鼠</span>
+          <span v-if="peerHasPicture" class="state-chip picture">画面</span>
+          <span class="input-badge"
+            >输入源
+            {{
+              state.config.displayMethod === 'signal'
+                ? '自动选源'
+                : (state.config.peerInput ?? '待配置')
+            }}</span
+          >
+        </div>
+      </button>
     </div>
     <div class="workspace-controls">
       <div class="active-label">
@@ -158,11 +238,11 @@ const connectionLabel = computed(() =>
             state.peer.lockControl
           "
           class="button secondary compact"
-          :title="'锁定 ' + state.peer.name"
+          :title="'锁定 ' + peerDisplayName"
           :disabled="!ready || busy"
           @click="$emit('lockPeer')"
         >
-          <span class="button-label">锁定 {{ state.peer.name }}</span></button
+          <span class="button-label">锁定 {{ peerDisplayName }}</span></button
         ><button
           class="button secondary compact"
           :title="localActionLabel"
@@ -180,6 +260,19 @@ const connectionLabel = computed(() =>
             peerActionLabel
           }}</span>
         </button>
+      </div>
+    </div>
+    <div v-if="state.clipboardSync" :class="['clipboard-sync-bar', state.clipboardSync.kind]">
+      <div class="clipboard-sync-row">
+        <span class="clipboard-sync-text">{{ state.clipboardSync.message }}</span>
+        <span
+          v-if="state.clipboardSync.kind === 'syncing' && state.clipboardSync.percent != null"
+          class="clipboard-sync-pct"
+          >{{ clipboardProgress }}%</span
+        >
+      </div>
+      <div v-if="state.clipboardSync.kind === 'syncing'" class="clipboard-sync-track">
+        <div class="clipboard-sync-fill" :style="{ width: clipboardProgress + '%' }"></div>
       </div>
     </div>
     <div class="workspace-note">
@@ -201,146 +294,249 @@ const connectionLabel = computed(() =>
   </section>
 </template>
 <style scoped>
-.light-badge {
-  font-size: 9px;
-  background: #f1f4ed;
-  border: 1px solid #e4eadc;
-  color: #839076;
-  padding: 5px 9px;
-  border-radius: 5px;
-}
 .workspace-card {
-  background: linear-gradient(125deg, #fff 50%, #f7f9f5);
-  border: 1px solid #e0e7df;
-  border-radius: 13px;
-  box-shadow: 0 4px 20px #40563b03;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.04);
   overflow: hidden;
+  margin-bottom: 20px;
 }
 .workspace-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 23px;
+  gap: 12px;
+  padding: 16px 24px;
 }
 .subtle-label {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-size: 11px;
-  color: #6e8174;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0;
 }
 .tiny-dot {
-  width: 5px;
-  height: 5px;
-  background: #88a578;
+  width: 6px;
+  height: 6px;
+  background: #9ca8a1;
+}
+.caption-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rtt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  border: 1px solid var(--soft-border);
+  color: var(--green);
+}
+.rtt-badge > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.rtt-badge.warn {
+  background: #fbf6e8;
+  border-color: #ecdcb6;
+  color: var(--warn);
+}
+.rtt-badge.warn > i {
+  background: #c99224;
+}
+.rtt-badge.slow {
+  background: #fdf0ee;
+  border-color: #efd0ca;
+  color: var(--danger);
+}
+.rtt-badge.slow > i {
+  background: #d15342;
+}
+.light-badge {
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink-secondary);
+  padding: 4px 10px;
+  border-radius: 6px;
 }
 .workspace-visual {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 12px 26px 27px;
-  min-height: 235px;
+  padding: 12px 24px 24px;
+  min-height: 236px;
 }
 .computer-node {
   display: flex;
   align-items: center;
   flex-direction: column;
-  min-width: 118px;
-  max-width: 130px;
+  width: 152px;
+  max-width: 152px;
+  min-width: 0;
+  flex-shrink: 0;
+  padding: 12px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-fast) var(--ease-out);
+}
+.computer-node:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.computer-node.clickable:hover {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+}
+.computer-node.clickable:active {
+  transform: scale(0.98);
+}
+.computer-node.active {
+  background: var(--soft);
+  border-color: var(--soft-border);
 }
 .computer-icon {
   width: 64px;
   height: 64px;
-  border: 1px solid #e4e9df;
-  border-radius: 17px;
-  background: #f6f8f4;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #93a18e;
+  color: var(--muted);
   position: relative;
+  transition:
+    border-color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out);
 }
 .computer-icon.local {
-  background: #ecf2e4;
-  border-color: #d9e4ce;
-  color: #6f8561;
+  background: var(--soft);
+  border-color: var(--soft-border);
+  color: var(--green);
+}
+.computer-icon.focused {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px rgba(56, 94, 76, 0.16);
 }
 .node-dot {
   position: absolute;
-  right: 3px;
+  right: 4px;
   bottom: 4px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid #fff;
-  background: #ccd4c8;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface);
+  background: #bcc6be;
   border-radius: 50%;
 }
 .computer-node strong {
-  margin-top: 14px;
-  font-size: 11px;
-  max-width: 125px;
+  margin-top: 12px;
+  font-size: 13px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+  color: var(--ink);
 }
 .computer-node small {
-  margin-top: 6px;
-  font-size: 9px;
-  color: #98a193;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.node-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.state-chip {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.state-chip.input {
+  background: var(--soft);
+  color: var(--green);
+  border: 1px solid var(--soft-border);
+}
+.state-chip.picture {
+  background: #edf3e8;
+  color: #48633d;
+  border: 1px solid #d2e0c6;
 }
 .input-badge {
-  font-size: 9px;
-  margin-top: 12px;
-  color: #91a185;
-  border: 1px solid #e2e9da;
-  background: #f6f8f0;
-  border-radius: 5px;
-  padding: 4px 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  border-radius: 6px;
+  padding: 2px 8px;
 }
 .connection-line {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: #bdcaba;
+  gap: 8px;
+  color: #a9b7ae;
   flex: 1;
-  max-width: 86px;
+  max-width: 84px;
   min-width: 20px;
-  margin-top: -39px;
+  margin-top: -40px;
 }
 .connection-line span {
   flex: 1;
-  border-bottom: 1px dashed #ccd6c4;
+  border-bottom: 1px dashed var(--line-strong);
 }
 .shared-display {
-  width: 241px;
-  min-width: 200px;
+  width: 272px;
+  min-width: 224px;
   display: flex;
   align-items: center;
   flex-direction: column;
   position: relative;
 }
 .display-bezel {
-  background: #425247;
-  border-radius: 9px;
+  background: #2f3e38;
+  border-radius: 10px;
   padding: 6px 6px 12px;
   width: 100%;
-  box-shadow: 0 8px 20px #3449360b;
+  box-shadow: 0 6px 16px rgba(24, 38, 32, 0.08);
   position: relative;
 }
 .display-bezel > i {
   position: absolute;
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: #99ab96;
-  bottom: 5px;
+  background: #8aa395;
+  bottom: 4px;
   left: 50%;
+  transform: translateX(-50%);
 }
 .display-surface {
-  height: 130px;
-  background: #e9efde;
+  height: 156px;
+  background: #ebf1e4;
   overflow: hidden;
   position: relative;
   border-radius: 4px;
@@ -348,25 +544,25 @@ const connectionLabel = computed(() =>
 .surface-orbit {
   position: absolute;
   display: block;
-  border: 1px solid #d6e0c2;
+  border: 1px solid #d5e1c9;
   border-radius: 50%;
   width: 260px;
   height: 260px;
-  left: 62px;
-  top: -75px;
+  left: 64px;
+  top: -76px;
 }
 .orbit-two {
   width: 200px;
   height: 200px;
-  left: 90px;
-  top: -45px;
+  left: 92px;
+  top: -46px;
 }
 .orbit-three {
-  width: 145px;
-  height: 145px;
-  left: 118px;
+  width: 144px;
+  height: 144px;
+  left: 120px;
   top: -18px;
-  background: #dce6ce66;
+  background: rgba(214, 228, 200, 0.35);
 }
 .surface-label {
   position: relative;
@@ -376,120 +572,59 @@ const connectionLabel = computed(() =>
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #66805c;
-  gap: 9px;
+  padding: 16px;
+  color: #365042;
+  gap: 8px;
 }
 .surface-label strong {
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .surface-label small {
-  font-size: 8px;
-  letter-spacing: 1.2px;
-  color: #9aaa8c;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: #53695b;
+  text-align: center;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 .display-stand {
-  height: 22px;
-  width: 33px;
-  background: linear-gradient(#72816d, #899880);
+  height: 20px;
+  width: 32px;
+  background: linear-gradient(#5c6c63, #738379);
   clip-path: polygon(15% 0, 85% 0, 100% 100%, 0 100%);
 }
 .display-foot {
   height: 4px;
-  width: 90px;
-  border-radius: 6px 6px 2px 2px;
-  background: #7f8e78;
+  width: 88px;
+  border-radius: 4px 4px 2px 2px;
+  background: #6f7f75;
 }
 .display-caption {
-  margin-top: 10px;
-  font-size: 9px;
-  color: #a0aa96;
-  letter-spacing: 0.5px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
 }
 .workspace-controls {
-  border-top: 1px solid #e9eee4;
+  border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 22px;
-  background: #fbfcf9;
+  gap: 16px;
+  flex-wrap: nowrap;
+  padding: 16px 24px;
+  background: var(--surface-subtle);
 }
 .active-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #8b9b87;
-  font-size: 10px;
-}
-.pulse-dot {
-  width: 5px;
-  height: 5px;
-}
-.workspace-card {
-  margin-bottom: 20px;
-}
-.workspace-caption {
-  padding: 20px 24px;
-}
-.subtle-label {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-.light-badge,
-.input-badge,
-.computer-node small,
-.display-caption {
-  font-size: 12px;
-  color: #62745e;
-}
-.computer-node {
-  min-width: 0;
-  width: 150px;
-  max-width: 150px;
-  flex-shrink: 0;
-}
-.computer-node strong {
+  color: var(--ink-secondary);
   font-size: 13px;
-  max-width: 100%;
-}
-.shared-display {
-  width: 270px;
-  min-width: 220px;
-}
-.display-surface {
-  height: 155px;
-}
-.surface-label {
-  padding: 16px;
-  gap: 10px;
-}
-.surface-label strong {
-  font-size: 14px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.surface-label small {
-  font-size: 12px;
-  letter-spacing: 0;
-  color: #65795c;
-  text-align: center;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-}
-.display-caption {
-  margin-top: 12px;
-  text-align: center;
-  line-height: 1.6;
-}
-.workspace-controls {
-  gap: 16px;
-  flex-wrap: nowrap;
-  padding: 18px 24px;
-}
-.active-label {
-  color: #62745e;
-  font-size: 12px;
   min-width: 0;
   flex: 1;
 }
@@ -498,6 +633,11 @@ const connectionLabel = computed(() =>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
 }
 .button-group {
   min-width: 0;
@@ -519,20 +659,67 @@ const connectionLabel = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.button-group .button > svg,
-.pulse-dot {
+.button-group .button > svg {
   flex-shrink: 0;
+}
+.clipboard-sync-bar {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.clipboard-sync-bar.failed,
+.clipboard-sync-bar.tooLarge {
+  background: #fdf5f2;
+}
+.clipboard-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.clipboard-sync-bar.failed .clipboard-sync-row,
+.clipboard-sync-bar.tooLarge .clipboard-sync-row {
+  color: var(--danger);
+}
+.clipboard-sync-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clipboard-sync-pct {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--green);
+}
+.clipboard-sync-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #d8e5d6;
+  overflow: hidden;
+}
+.clipboard-sync-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width var(--t-fast) var(--ease-out);
 }
 .workspace-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 24px;
-  border-top: 1px solid #e9eee4;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
   font-size: 12px;
-  color: #63736b;
-  line-height: 1.7;
+  color: var(--muted);
+  line-height: 1.6;
   flex-wrap: wrap;
 }
 .workspace-note .text-button {
@@ -540,42 +727,42 @@ const connectionLabel = computed(() =>
 }
 @media (min-width: 1350px) {
   .workspace-visual {
-    padding-top: 22px;
-    padding-bottom: 32px;
+    padding-top: 20px;
+    padding-bottom: 28px;
   }
   .shared-display {
-    width: 300px;
+    width: 296px;
   }
   .display-surface {
-    height: 170px;
+    height: 168px;
   }
 }
 @media (max-width: 1050px) {
   .workspace-visual {
-    gap: 10px;
+    gap: 12px;
     padding: 12px 20px 24px;
   }
   .computer-node {
-    width: 125px;
+    width: 128px;
   }
   .shared-display {
-    width: 230px;
-    min-width: 210px;
+    width: 232px;
+    min-width: 208px;
   }
   .connection-line {
-    min-width: 10px;
+    min-width: 12px;
   }
 }
 @media (max-width: 760px) {
   .workspace-visual {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
+    gap: 16px;
   }
   .shared-display {
     order: -1;
     grid-column: 1 / -1;
-    width: min(100%, 270px);
+    width: min(100%, 272px);
     min-width: 0;
     max-width: none;
     margin: 0 auto;
@@ -590,8 +777,8 @@ const connectionLabel = computed(() =>
   .workspace-controls,
   .workspace-caption,
   .workspace-note {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
   .button-group {
     margin-left: 0;

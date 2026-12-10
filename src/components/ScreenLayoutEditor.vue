@@ -137,13 +137,13 @@ function keyboardMove(event: KeyboardEvent) {
 <style scoped>
 .screen-layout-stage {
   position: relative;
-  height: 330px;
-  max-width: 650px;
+  height: 320px;
+  max-width: 640px;
   margin: 0 auto;
-  border: 1px solid #e2e8df;
-  border-radius: 9px;
-  background: #f7f9f5;
-  --node-width: clamp(116px, 25%, 155px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  --node-width: clamp(120px, 25%, 160px);
 }
 .screen-layout-slot,
 .screen-layout-host,
@@ -155,14 +155,17 @@ function keyboardMove(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   flex-direction: column;
 }
 .screen-layout-slot {
-  border: 1px dashed #cfdacd;
+  border: 1px dashed var(--line-strong);
   background: transparent;
-  color: #94a38d;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out);
 }
 .left {
   left: 3%;
@@ -176,55 +179,55 @@ function keyboardMove(event: KeyboardEvent) {
 }
 .top {
   left: 50%;
-  top: 15px;
+  top: 16px;
   transform: translateX(-50%);
 }
 .bottom {
   left: 50%;
-  bottom: 15px;
+  bottom: 16px;
   transform: translateX(-50%);
 }
 .screen-layout-peer {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  background: #e9eee5;
-  border: 1px solid #cad7c4;
-  color: #68805e;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-secondary);
 }
 .screen-layout-host {
-  border: 1px solid #8fa881;
-  background: #edf4e7;
-  color: #58734b;
+  border: 1px solid var(--soft-border);
+  background: var(--soft);
+  color: var(--green);
   cursor: grab;
   touch-action: none;
   user-select: none;
-  box-shadow: 0 2px 5px #243b2510;
+  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.06);
 }
 .screen-layout-host:active {
   cursor: grabbing;
 }
 .screen-layout-host.inactive {
   border-style: dashed;
-  background: #f5f8f1;
-  color: #87987c;
+  background: var(--surface);
+  color: var(--muted);
 }
 .screen-layout-stage strong {
-  font-size: 11px;
-  font-weight: 550;
+  font-size: 12px;
+  font-weight: 600;
 }
 .screen-layout-stage small {
-  font-size: 9px;
-  opacity: 0.8;
+  font-size: 11px;
+  color: var(--muted);
 }
 .screen-layout-slot:hover:not(:disabled),
 .screen-layout-slot.target {
-  border-color: #8fa881;
-  background: #edf4e7;
+  border-color: var(--soft-border);
+  background: var(--soft);
 }
 .screen-layout-stage button:focus-visible {
-  outline: 3px solid #c5d9bd;
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .screen-layout-stage.disabled {
   opacity: 0.65;
@@ -233,15 +236,15 @@ function keyboardMove(event: KeyboardEvent) {
   cursor: default;
 }
 .screen-layout-help {
-  font-size: 10px;
-  color: #8c9990;
-  line-height: 1.7;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
   margin-top: 12px;
 }
 .screen-layout-route {
-  font-size: 11px;
-  color: #657d59;
-  line-height: 1.8;
-  margin: 8px 0 18px;
+  font-size: 12px;
+  color: var(--green);
+  line-height: 1.6;
+  margin: 8px 0 16px;
 }
 </style>

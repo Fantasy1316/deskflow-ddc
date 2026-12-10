@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Action, Snapshot } from '../shared/types'
+import type { ActionRunner } from '../shared/workspace'
 import { useConfigDraft } from '../composables/useConfigDraft'
 import LinuxSupport from './LinuxSupport.vue'
 import AppIcon from './AppIcon.vue'
+import OperationModePicker from './OperationModePicker.vue'
 import SettingsLock from './SettingsLock.vue'
-const props = defineProps<{ state: Snapshot; busy: boolean }>()
+const props = defineProps<{ state: Snapshot; busy: boolean; execute: ActionRunner }>()
 const emit = defineEmits<{ action: [action: Action] }>()
 const { draft, value } = useConfigDraft(() => props.state.config)
 const dirty = computed(() => JSON.stringify(value()) !== JSON.stringify(props.state.config))
@@ -37,6 +39,7 @@ const label = (key: string) =>
         <p>仅控制本机连接的显示器，不连接另一台电脑，不同步键鼠。</p>
       </div>
     </div>
+    <OperationModePicker :state="state" :busy="busy" :execute="execute" />
     <SettingsLock
       v-if="state.running"
       display-only

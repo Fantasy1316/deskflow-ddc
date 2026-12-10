@@ -104,7 +104,7 @@ impl Runtime {
     }
 
     pub(crate) async fn confirm_signal_source(
-        &self,
+        self: &Arc<Self>,
         prompt: &SourcePrompt,
         local: bool,
     ) -> Result<bool> {
@@ -137,11 +137,14 @@ impl Runtime {
 
     /// Only the provider coordinates reads and publishes their result. This
     /// runs after reciprocal identification, before starting the input engine.
-    pub(super) async fn initialize_display_source(&self, link: &Arc<Link>) -> Result<()> {
+    pub(super) async fn initialize_display_source(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+    ) -> Result<()> {
         self.detect_display_source_on(link).await
     }
 
-    async fn detect_display_source_on(&self, link: &Arc<Link>) -> Result<()> {
+    async fn detect_display_source_on(self: &Arc<Self>, link: &Arc<Link>) -> Result<()> {
         let received = std::time::Instant::now();
         let _command = self
             .commands
@@ -166,6 +169,7 @@ impl Runtime {
             });
             drop(i);
             self.publish_control(link, None).await;
+            self.sync_windows_provider_edge(link, None).await;
             return Ok(());
         }
         {
@@ -202,11 +206,12 @@ impl Runtime {
         }
         self.trace("display.initialSource", json!({"source":result.as_ref().ok(),"error":result.as_ref().err().map(|e|e.to_string()),"pictureVerified":false})).await;
         self.publish_control(link, None).await;
+        self.sync_windows_provider_edge(link, None).await;
         // Failure to read a monitor must not fail an authenticated connection.
         Ok(())
     }
 
-    pub async fn detect_display_source(&self) -> Result<()> {
+    pub async fn detect_display_source(self: &Arc<Self>) -> Result<()> {
         let s = self.snapshot().await;
         ensure!(
             s.config.display_method == DisplayMethod::Ddc,
@@ -232,7 +237,7 @@ impl Runtime {
         }
     }
 
-    pub async fn confirm_display_source(&self, local: bool) -> Result<()> {
+    pub async fn confirm_display_source(self: &Arc<Self>, local: bool) -> Result<()> {
         let s = self.snapshot().await;
         let target = if local {
             s.device_id
@@ -260,7 +265,7 @@ impl Runtime {
     }
 
     pub(super) async fn confirm_display_source_on(
-        &self,
+        self: &Arc<Self>,
         link: &Arc<Link>,
         target: String,
     ) -> Result<()> {
@@ -270,7 +275,7 @@ impl Runtime {
     }
 
     async fn confirm_display_source_checked(
-        &self,
+        self: &Arc<Self>,
         link: &Arc<Link>,
         target: String,
         prompt: Option<&SourcePrompt>,
@@ -328,6 +333,7 @@ impl Runtime {
         }
         drop(recovery);
         self.publish_control(link, None).await;
+        self.sync_windows_provider_edge(link, None).await;
         self.trace(
             "display.sourceConfirmed",
             json!({"source":target,"displayCommandSent":false,"inputTransferred":false}),

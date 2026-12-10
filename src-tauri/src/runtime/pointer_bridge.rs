@@ -29,7 +29,43 @@ impl Runtime {
         pointer::entry(&s.cursor_displays, local_side(&s), position)
     }
     pub(super) async fn place_shared_pointer(&self, link: &Link, position: f64) -> Result<()> {
+        self.place_shared_pointer_after_entry(link, position, None)
+            .await
+    }
+    pub(super) async fn place_shared_pointer_after_entry(
+        &self,
+        link: &Link,
+        position: f64,
+        entry: Option<Point>,
+    ) -> Result<()> {
         let point = self.shared_pointer_target(link, position).await?;
+        #[cfg(windows)]
+        if let Some(expected) = entry {
+            // After an F18 hotkey transfer, wait briefly for Deskflow Server's
+            // asynchronous warpCursor(expected) to land before repositioning the
+            // pointer, so Deskflow cannot overwrite our edge placement afterward.
+            let initial = pointer::cursor().ok();
+            let deadline = tokio::time::Instant::now() + Duration::from_millis(40);
+            let mut settled = false;
+            while tokio::time::Instant::now() < deadline {
+                if !self.current(link) {
+                    return Ok(());
+                }
+                if let Ok(current) = pointer::cursor() {
+                    let near = (current.x - expected.x).abs() < 96.0
+                        && (current.y - expected.y).abs() < 96.0;
+                    if near || initial.is_some_and(|first| current != first) {
+                        settled = true;
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            let _ = settled;
+            ensure!(self.current(link), "共享会话已结束");
+        }
+        #[cfg(not(windows))]
+        let _ = entry;
         self.platform.point(point.x, point.y).await
     }
     pub(super) async fn land(&self, id: u64) -> Result<()> {
@@ -40,10 +76,20 @@ impl Runtime {
         #[cfg(target_os = "macos")]
         {
             let s = self.snapshot().await;
-            if self.receiver_visible_panel(&s).is_some() {
+            if let Some(panel) = self.receiver_visible_panel(&s) {
                 // The bundled receiver reports only this visible screen to the
                 // provider. Entry and every following packet share its bounds;
                 // a delayed helper warp would race the native input stream.
+                self.trace(
+                    "input.receiverLandSkipped",
+                    json!({
+                        "session": id,
+                        "entry": entry,
+                        "cursor": pointer::cursor().ok(),
+                        "panel": {"id": panel.id, "bounds": panel.bounds},
+                    }),
+                )
+                .await;
                 return Ok(());
             }
             // The provider's physical cursor is already returning natively.
@@ -129,6 +175,95 @@ impl Runtime {
                 return Ok(());
             }
         }
+        #[cfg(windows)]
+        {
+            let s = self.snapshot().await;
+            if s.config.role == "host" {
+                let mut transitions = self.observed.subscribe();
+                let retained =
+                    &pointer::selected(&s.cursor_displays, &s.config.retained_display_id)
+                        .context("所选独立屏幕不可用")?
+                        .bounds;
+                let side = local_side(&s);
+                let point = pointer::retained::arrival(
+                    &s.cursor_displays,
+                    retained,
+                    side,
+                    entry,
+                    || {
+                        let cursor = pointer::cursor()?;
+                        // Windows GetCursorPos cannot query Deskflow's cursor
+                        // visibility. Ignore coordinates still parked far from
+                        // the native entry point (e.g. virtual desktop center)
+                        // until Deskflow's warpCursor lands or the user reaches
+                        // the retained screen.
+                        if let Some(expected) = entry {
+                            if !retained.contains(cursor)
+                                && ((cursor.x - expected.x).abs() >= 400.0
+                                    || (cursor.y - expected.y).abs() >= 400.0)
+                            {
+                                return Ok(None);
+                            }
+                        }
+                        Ok(Some(cursor))
+                    },
+                    || self.pointer_session_current(id),
+                )
+                .await?;
+                ensure!(self.pointer_session_current(id), "共享会话已结束");
+                if point.is_some() {
+                    let current = self.inner.lock().await;
+                    if current.state.config.role != "host"
+                        || current.state.cursor_displays != s.cursor_displays
+                        || current.state.config.retained_display_id != s.config.retained_display_id
+                        || local_side(&current.state) != side
+                        || pointer::selected(
+                            &current.state.cursor_displays,
+                            &current.state.config.retained_display_id,
+                        )
+                        .is_none_or(|panel| &panel.bounds != retained)
+                        || (entry.is_none()
+                            && !poll_landing_allowed(
+                                &current.state,
+                                self.command_pending.load(Ordering::Acquire),
+                            ))
+                    {
+                        return Ok(());
+                    }
+                    drop(current);
+                    ensure!(self.pointer_session_current(id), "共享会话已结束");
+                    loop {
+                        match transitions.try_recv() {
+                            Ok((session, change)) if session == id && change.to != s.device_id => {
+                                return Ok(())
+                            }
+                            Ok(_) => {}
+                            Err(broadcast::error::TryRecvError::Empty) => break,
+                            Err(_) => return Ok(()),
+                        }
+                    }
+                    let cursor = pointer::cursor()?;
+                    let Some(point) = pointer::retained::target(
+                        &s.cursor_displays,
+                        retained,
+                        side,
+                        entry,
+                        cursor,
+                    )?
+                    else {
+                        return Ok(());
+                    };
+                    ensure!(self.pointer_session_current(id), "共享会话已结束");
+                    self.platform.point(point.x, point.y).await?;
+                    self.trace(
+                        "input.retainedEntry",
+                        json!({"entry":entry,"observed":cursor,"position":point,"pictureVerified":false}),
+                    )
+                    .await;
+                }
+                return Ok(());
+            }
+        }
         #[cfg(not(target_os = "macos"))]
         let _ = entry;
         tokio::time::sleep(Duration::from_millis(80)).await;
@@ -138,7 +273,20 @@ impl Runtime {
             .context("所选独立屏幕不可用")?
             .bounds;
         let side = local_side(&s);
-        let p = pointer::landing(b, pointer::cursor()?, side);
+        let before = pointer::cursor()?;
+        let p = pointer::landing(b, before, side);
+        self.trace(
+            "input.receiverLanded",
+            json!({
+                "session": id,
+                "role": s.config.role,
+                "before": before,
+                "target": p,
+                "bounds": b,
+                "side": side,
+            }),
+        )
+        .await;
         self.platform.point(p.x, p.y).await
     }
     pub(super) async fn recover_pointer(&self, id: u64) -> Result<()> {
@@ -164,13 +312,10 @@ impl Runtime {
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_millis(16));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut updates = this.updates.subscribe();
             let mut previous: Option<Point> = None;
             let mut cooldown = tokio::time::Instant::now();
             loop {
-                tokio::select! {
-                    _ = this.shutdown.cancelled() => break,
-                    _ = interval.tick() => {}
-                }
                 // Sampling never clones the log history or starts a subprocess.
                 let (running, selected) = {
                     let i = this.inner.lock().await;
@@ -191,7 +336,8 @@ impl Runtime {
                                     (
                                         panel.clone(),
                                         local_side(s).to_owned(),
-                                        cfg!(target_os = "macos") && s.config.role == "host",
+                                        (cfg!(target_os = "macos") || cfg!(windows))
+                                            && s.config.role == "host",
                                     )
                                 })
                         } else {
@@ -199,8 +345,30 @@ impl Runtime {
                         },
                     )
                 };
-                if !running
-                    || this.pointer_busy.load(Ordering::Acquire)
+                if !running || selected.is_none() {
+                    previous = None;
+                    // Ownership moved away (or sharing paused). Clear any
+                    // prior outward-crossing cooldown so an immediate return
+                    // back to this screen is never blind on the seam.
+                    cooldown = tokio::time::Instant::now();
+                    // Park on state changes (with a slow fallback) instead of
+                    // waking at 60 Hz while idle.
+                    tokio::select! {
+                        _ = this.shutdown.cancelled() => break,
+                        res = updates.changed() => {
+                            if res.is_err() {
+                                break;
+                            }
+                        }
+                        _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                    }
+                    continue;
+                }
+                tokio::select! {
+                    _ = this.shutdown.cancelled() => break,
+                    _ = interval.tick() => {}
+                }
+                if this.pointer_busy.load(Ordering::Acquire)
                     || tokio::time::Instant::now() < cooldown
                 {
                     previous = None;
@@ -318,14 +486,41 @@ impl Runtime {
         let link = self.link.lock().await.clone().context("共享会话已结束")?;
         let s = self.snapshot().await;
         if let Some(position) = position {
+            self.trace(
+                "input.seamTriggered",
+                json!({
+                    "session": link.id,
+                    "role": s.config.role,
+                    "position": position,
+                    "cursor": pointer::cursor().ok(),
+                    "side": local_side(&s),
+                    "retainedDisplayId": s.config.retained_display_id,
+                    "display": s.display_device_id,
+                }),
+            )
+            .await;
             if s.config.role == "host" {
                 self.keyboard_switch(&link, s.peer.context("对端未连接")?.id, Some(position))
                     .await
             } else {
-                link.session
+                match link
+                    .session
                     .request("cross-screen", json!(position), Duration::from_secs(15))
                     .await
-                    .map(|_| ())
+                {
+                    Ok(_) => Ok(()),
+                    Err(error) => {
+                        // A peer running an older build can reject a redundant
+                        // cross-screen poll after Deskflow's native edge already
+                        // moved input back to the host.
+                        let current = self.snapshot().await;
+                        if current.active_device_id.as_deref() != Some(&current.device_id) {
+                            Ok(())
+                        } else {
+                            Err(error)
+                        }
+                    }
+                }
             }
         } else {
             let _effects = self.effects.lock().await;
@@ -348,6 +543,14 @@ pub(super) mod tests {
     use super::*;
 
     pub(in crate::runtime) fn fixture(directory: &std::path::Path, role: &str) -> Arc<Runtime> {
+        fixture_with_clipboard(directory, role, crate::clipboard_files::system_backend())
+    }
+
+    pub(in crate::runtime) fn fixture_with_clipboard(
+        directory: &std::path::Path,
+        role: &str,
+        backend: Arc<dyn crate::clipboard_files::ClipboardBackend>,
+    ) -> Arc<Runtime> {
         let store = Store {
             directory: directory.into(),
             value: crate::store::Stored {
@@ -376,6 +579,10 @@ pub(super) mod tests {
         state.cursor_displays = panels();
         Arc::new(Runtime {
             transfers: crate::transfer::Manager::new(directory.join("transfers")).unwrap(),
+            clipboard: super::clipboard_files::ClipboardCoordinator::new(
+                directory.join("clipboard-cache"),
+                backend,
+            ),
             updates: watch::channel(state.clone()).0,
             source_reminders: watch::channel(0).0,
             inner: Mutex::new(Inner {

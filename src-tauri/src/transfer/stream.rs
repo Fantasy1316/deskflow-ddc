@@ -372,9 +372,11 @@ pub async fn receive(
             file.sync_all().await?;
             anyhow::bail!("文件 SHA-256 校验失败：{}", e.path);
         }
-        let sync = Instant::now();
-        file.sync_all().await?;
-        metrics::elapsed(&w.metrics.sync, sync);
+        if delivery.fsync {
+            let sync = Instant::now();
+            file.sync_all().await?;
+            metrics::elapsed(&w.metrics.sync, sync);
+        }
         w.json(&"verified").await?;
         done += e.size;
     }

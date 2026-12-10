@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
-import OperationModePicker from './OperationModePicker.vue'
-import type { ActionRunner } from '../shared/workspace'
 import type { Action } from '../shared/types'
 import WorkspaceOverview from './dashboard/WorkspaceOverview.vue'
 import DisplaySourcePicker from './dashboard/DisplaySourcePicker.vue'
 import type { Snapshot } from '../shared/types'
-import { deviceName, pictureCommandLabel } from '../shared/workspace'
+import { deviceName, pictureCommandLabel, shortDeviceName } from '../shared/workspace'
 const props = defineProps<{
   state: Snapshot
   busy: boolean
   displayConfigured: boolean
-  execute: ActionRunner
 }>()
 defineEmits<{
   navigate: [page: string]
@@ -90,7 +87,6 @@ const shortcut = computed(() =>
         <AppIcon name="settings" :size="17" />{{ displayOnly ? '配置显示器' : '管理设备' }}
       </button>
     </div>
-    <OperationModePicker :state="state" :busy="busy" :execute="execute" />
     <div v-if="displayOnly" class="panel standalone-activation">
       <div>
         <h2>仅切换显示器</h2>
@@ -166,7 +162,7 @@ const shortcut = computed(() =>
           displayOnly
             ? '本机直接发送 DDC'
             : state.connected
-              ? state.peer?.name || '对端已连接'
+              ? shortDeviceName(state.peer?.name) || '对端已连接'
               : state.running
                 ? '等待对端连接'
                 : '尚未连接'

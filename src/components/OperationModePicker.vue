@@ -57,47 +57,56 @@ const modes: { id: OperationMode; title: string; description: string; icon: 'lin
 </template>
 <style scoped>
 .mode-picker {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 .mode-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 .mode-option {
   display: flex;
   gap: 12px;
   align-items: center;
   text-align: left;
-  padding: 18px;
-  border: 1px solid #dfe6df;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   min-width: 0;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out);
+}
+.mode-option:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
 }
 .mode-option.selected {
-  background: #eef4eb;
-  border-color: #89a284;
+  background: var(--soft);
+  border-color: var(--soft-border);
 }
 .mode-option > svg {
   flex-shrink: 0;
-  color: #557850;
+  color: var(--green);
 }
 .mode-option > svg:last-child {
   margin-left: auto;
 }
 .mode-option strong {
   font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .mode-option small {
   display: block;
   font-size: 12px;
-  color: #63736b;
-  line-height: 1.7;
-  margin-top: 5px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 4px;
 }
 .mode-option:disabled {
-  opacity: 0.7;
+  opacity: 0.65;
 }
 @media (max-width: 760px) {
   .mode-options {

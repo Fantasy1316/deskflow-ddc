@@ -389,3 +389,67 @@ describe('standalone display mode', () => {
     expect(html).toContain('保存两个输入源，测试往返切换')
   })
 })
+
+describe('workspace RTT badge and clipboard sync progress', () => {
+  it('renders LAN RTT tone classes when sharing is ready and hides them in display-only mode', async () => {
+    for (const [rtt, tone] of [
+      [4, 'good'],
+      [28, 'warn'],
+      [85, 'slow'],
+    ] as const) {
+      const state = snapshot()
+      state.running = true
+      state.connected = true
+      state.engine = 'ready'
+      state.controlRttMs = rtt
+      const html = await renderToString(
+        createSSRApp({
+          render: () =>
+            h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+        }),
+      )
+      expect(html).toContain(`rtt-badge ${tone}`)
+      expect(html).toContain(`${rtt} ms`)
+    }
+    const standalone = snapshot()
+    standalone.config.mode = 'display-only'
+    standalone.running = true
+    standalone.controlRttMs = 4
+    const standaloneHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(Dashboard, {
+            state: standalone,
+            busy: false,
+            displayConfigured: true,
+            execute: async () => true,
+          }),
+      }),
+    )
+    expect(standaloneHtml).not.toContain('rtt-badge')
+  })
+
+  it('renders live clipboard sync progress bar and percentage while syncing', async () => {
+    const state = snapshot()
+    state.running = true
+    state.connected = true
+    state.engine = 'ready'
+    state.clipboardSync = {
+      kind: 'syncing',
+      label: 'photos',
+      bytes: 10 * 1024 * 1024,
+      percent: 42,
+      message: '正在同步剪贴板文件「photos」（42% · 10.0 MB）',
+    }
+    const html = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+      }),
+    )
+    expect(html).toContain('clipboard-sync-bar syncing')
+    expect(html).toContain('正在同步剪贴板文件「photos」（42% · 10.0 MB）')
+    expect(html).toContain('42%')
+    expect(html).toContain('width:42%')
+  })
+})

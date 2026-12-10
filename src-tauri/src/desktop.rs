@@ -21,6 +21,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+mod clipboard_notice;
 mod display_source;
 mod file_drop;
 mod file_send;
@@ -372,7 +373,10 @@ fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
         } else {
             "已停止"
         };
-        let suffix = file_send::tooltip_suffix(app)
+        let suffix = app
+            .try_state::<Arc<Runtime>>()
+            .and_then(|rt| clipboard_notice::tooltip_suffix(&rt))
+            .or_else(|| file_send::tooltip_suffix(app).map(str::to_owned))
             .map(|s| format!(" · {s}"))
             .unwrap_or_default();
         let _ = tray.set_tooltip(Some(format!("Deskflow DDC · {status}{suffix}")));
@@ -560,6 +564,7 @@ fn quit_from(app: &tauri::AppHandle, source: &'static str) {
         match runtime.stop().await {
             Ok(()) => {
                 runtime.transfers.shutdown().await;
+                runtime.clipboard.cleanup_cache();
                 runtime.shutdown.cancel();
                 runtime
                     .trace("app.exitReady", json!({"ownedEngineStopped":true}))
@@ -888,6 +893,7 @@ pub fn run() {
             sync_shortcuts(app.handle().clone(), runtime.clone());
             sync_lock_shortcut(app.handle().clone(), runtime.clone());
             display_source::start(app.handle().clone(), runtime.clone());
+            clipboard_notice::start(app.handle().clone(), runtime.clone());
             startup::initialize(app.handle().clone(), runtime, has_tray);
             Ok(())
         })

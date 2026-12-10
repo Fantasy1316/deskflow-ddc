@@ -34,10 +34,14 @@ export const actionLabels: Partial<Record<ActionFailure['action'], string>> = {
   discover: '发现局域网设备',
   checkAccessibility: '检测辅助功能权限',
 }
+export function shortDeviceName(name: string | null | undefined): string {
+  if (!name) return ''
+  return name.replace(/\.local$/i, '')
+}
 export function deviceName(state: Snapshot, id: string | null | undefined): string {
   if (!id) return '未知设备'
-  if (id === state.deviceId) return state.config.deviceName
-  if (id === state.peer?.id) return state.peer.name
+  if (id === state.deviceId) return shortDeviceName(state.config.deviceName)
+  if (id === state.peer?.id) return shortDeviceName(state.peer.name)
   return '另一台电脑（当前离线）'
 }
 export function pictureCommandLabel(state: Snapshot): string {

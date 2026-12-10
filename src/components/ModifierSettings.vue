@@ -44,8 +44,8 @@ const displayedMapping = computed({
       Control；Linux 提供键鼠：Ctrl → Command，Super → Control。 例如在 Mac 键盘上按 Command + C /
       V，可在 Windows / Linux 中复制 / 粘贴。
     </div>
-    <p v-else>跨系统时保留 Command ↔ Win / Super、Control ↔ Ctrl 的原始对应关系。</p>
-    <p>
+    <p v-else class="hint">跨系统时保留 Command ↔ Win / Super、Control ↔ Ctrl 的原始对应关系。</p>
+    <p class="hint">
       同系统共享及本机操作保持原样。开启后会交换所有相关组合键；应用切换等组合不同的快捷键仍按目标系统规则使用。
       请先停止共享，修改并保存后重新开始共享。
     </p>

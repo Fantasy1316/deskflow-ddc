@@ -99,14 +99,14 @@ const macos =
   width: 100%;
   display: flex;
   flex-direction: column;
-  padding: 18px 20px 16px;
-  border: 1px solid #dfe7df;
-  background: linear-gradient(150deg, #fff 10%, #f5f8f3);
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--ink);
 }
 .mini-send.dragging {
-  box-shadow: inset 0 0 0 2px #8bad8b;
-  background: linear-gradient(150deg, #f7fbf4, #eef5e9);
+  box-shadow: inset 0 0 0 2px var(--green);
+  background: var(--soft);
 }
 .mini-send.macos {
   padding-top: 28px;

@@ -1,3 +1,5 @@
+mod clipboard_files;
+pub(crate) use clipboard_files::{ClipboardNotice, ClipboardNoticeKind};
 mod control;
 mod ddc_setup;
 mod display_only;
@@ -122,6 +124,8 @@ pub struct Snapshot {
     pub last_error: Option<String>,
     pub preview: bool,
     pub connection: Option<Value>,
+    pub control_rtt_ms: Option<u64>,
+    pub clipboard_sync: Option<ClipboardNotice>,
 }
 impl Snapshot {
     fn new(store: &Store, diagnostics: &Diagnostics) -> Self {
@@ -174,6 +178,8 @@ impl Snapshot {
             last_error: None,
             preview: false,
             connection: None,
+            control_rtt_ms: None,
+            clipboard_sync: None,
         }
     }
     fn control_connected(&mut self, host: String) {
@@ -270,6 +276,7 @@ struct Completed {
 }
 pub struct Runtime {
     pub transfers: Arc<crate::transfer::Manager>,
+    pub(crate) clipboard: clipboard_files::ClipboardCoordinator,
     inner: Mutex<Inner>,
     pub platform: Platform,
     discovery: Mutex<Option<Discovery>>,
@@ -329,6 +336,10 @@ impl Runtime {
         let (completed, _) = broadcast::channel(32);
         let runtime = Arc::new(Self {
             transfers: crate::transfer::Manager::new(directory.join("transfers"))?,
+            clipboard: clipboard_files::ClipboardCoordinator::new(
+                directory.join("clipboard-cache"),
+                crate::clipboard_files::system_backend(),
+            ),
             inner: Mutex::new(Inner {
                 store,
                 state,
@@ -395,15 +406,33 @@ impl Runtime {
                     _ = this.shutdown.cancelled() => break,
                     _ = interval.tick() => {}
                 }
-                if this.dirty.swap(false, Ordering::AcqRel) {
-                    let mut inner = this.inner.lock().await;
+                let mut dirty = this.dirty.swap(false, Ordering::AcqRel);
+                let mut inner = this.inner.lock().await;
+                let rtt = inner
+                    .state
+                    .connected
+                    .then(|| this.transfers.network_snapshot().control_rtt_ms)
+                    .filter(|&ms| ms > 0);
+                if inner.state.control_rtt_ms != rtt {
+                    inner.state.control_rtt_ms = rtt;
+                    dirty = true;
+                }
+                let sync_notice = this.clipboard.current_notice();
+                if inner.state.clipboard_sync != sync_notice {
+                    inner.state.clipboard_sync = sync_notice;
+                    dirty = true;
+                }
+                if dirty {
                     inner.state.revision += 1;
                     this.updates.send_replace(inner.state.clone());
                 }
             }
         });
+        // Clipboard cache holds only ephemeral peer copies; never reuse across runs.
+        runtime.clipboard.cleanup_cache();
         runtime.start_pointer_poll();
         runtime.start_system_events();
+        runtime.start_clipboard_watch();
         Ok(runtime)
     }
     pub async fn snapshot(&self) -> Snapshot {
@@ -747,6 +776,7 @@ impl Runtime {
             display_method: c.display_method,
             output_protocol: crate::output_guard::PROTOCOL,
             file_protocol: 1,
+            clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
             lock_control: platform() == "win32",
             app_version: env!("CARGO_PKG_VERSION").into(),
             id: i.store.value.id,
@@ -932,6 +962,7 @@ impl Runtime {
             link.session.close();
         }
         self.active_session.store(0, Ordering::Release);
+        self.clear_clipboard_session().await;
         self.topology_ready.send_replace(true);
         let network_result = if let Some((_, task)) = network {
             task.await.context("等待网络监听退出失败")
@@ -1275,6 +1306,7 @@ mod tests {
             display_method: DisplayMethod::Ddc,
             output_protocol: crate::output_guard::PROTOCOL,
             file_protocol: 1,
+            clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
             lock_control: true,
             app_version: env!("CARGO_PKG_VERSION").into(),
             id: uuid::Uuid::new_v4(),

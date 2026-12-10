@@ -314,3 +314,85 @@ int main(int argc, char **argv) {
     })
   },
 )
+
+test('windows primary drops post-leave phantom warp deltas while preserving normal motion', () => {
+  patchedFixture(({ dir, source }) => {
+    const win = readFileSync(join(source, 'src/lib/platform/MSWindowsComputer.cpp'), 'utf8')
+    const winHeader = readFileSync(join(source, 'src/lib/platform/MSWindowsComputer.h'), 'utf8')
+    assert.match(winHeader, /uint64_t m_ddcLeaveUntil = 0;/)
+    const onMouseMove = cppMethod(win, 'bool MSWindowsComputer::onMouseMove(')
+    const harness = `
+#include <cassert>
+#include <cstdint>
+#include <utility>
+#include <vector>
+#define LOG_VERBOSE(...) ((void)0)
+#define LOG_DEBUG(...) ((void)0)
+#define LOG_INFO(...) (++dropped)
+static int dropped = 0;
+static uint64_t nowMs = 1000;
+static uint64_t GetTickCount64() { return nowMs; }
+enum class EventTypes { PrimaryComputerMotionOnPrimary, PrimaryComputerMotionOnSecondary };
+struct MotionInfo {
+  int32_t x, y;
+  static MotionInfo *alloc(int32_t x, int32_t y) { return new MotionInfo{x, y}; }
+};
+struct MSWindowsComputer {
+  bool m_isOnComputer = false;
+  int32_t m_x = 0, m_y = 0, m_w = 7680, m_h = 2160;
+  int32_t m_xCenter = 1920, m_yCenter = 1080;
+  int32_t m_xCursor = 1920, m_yCursor = 1080;
+  uint64_t m_ddcLeaveUntil = 0;
+  std::vector<std::pair<int32_t, int32_t>> sent;
+  bool ignore() const { return false; }
+  void saveMousePosition(int32_t x, int32_t y) { m_xCursor = x; m_yCursor = y; }
+  void warpCursorNoFlush(int32_t, int32_t) {}
+  void sendEvent(EventTypes, void *data) {
+    auto *info = static_cast<MotionInfo *>(data);
+    sent.emplace_back(info->x, info->y);
+    delete info;
+  }
+  bool onMouseMove(int32_t mx, int32_t my);
+};
+${onMouseMove}
+int main() {
+  MSWindowsComputer win;
+  // Simulate leaving a dual-4K Windows primary (m_w=7680, m_xCenter=1920, m_yCenter=1080).
+  win.m_isOnComputer = false;
+  win.m_ddcLeaveUntil = nowMs + 150;
+  win.saveMousePosition(1920, 1080);
+
+  // Stale pre-warp event from edge (3840, 2000) -> delta (+1920, +920) bypasses bogusZone
+  // on dual-4K (5760 > 1920) but must be dropped by the post-leave guard.
+  win.onMouseMove(3840, 2000);
+  assert(win.sent.empty() && dropped == 1);
+
+  // Rebound event to center (1922, 1081) before PRE_WARP -> delta (-1918, -919) also dropped.
+  win.onMouseMove(1922, 1081);
+  assert(win.sent.empty() && dropped == 2);
+
+  // Normal small motion during the 150ms window passes immediately.
+  win.saveMousePosition(1920, 1080);
+  win.onMouseMove(1928, 1085);
+  assert(win.sent.size() == 1 && win.sent[0].first == 8 && win.sent[0].second == 5);
+
+  // After the 150ms window expires, guard disarms.
+  nowMs += 200;
+  win.saveMousePosition(1920, 1080);
+  win.onMouseMove(2400, 1080);
+  assert(win.m_ddcLeaveUntil == 0 && win.sent.size() == 2 && win.sent[1].first == 480);
+}
+`
+    writeFileSync(join(dir, 'win-primary.cpp'), harness)
+    execFileSync('clang++', [
+      '-std=c++20',
+      '-Wall',
+      '-Wextra',
+      '-Werror',
+      join(dir, 'win-primary.cpp'),
+      '-o',
+      join(dir, 'win-primary'),
+    ])
+    execFileSync(join(dir, 'win-primary'))
+  })
+})

@@ -131,8 +131,8 @@ async function open(event: MouseEvent, link: ProjectLink) {
 
 <style scoped>
 .about-intro {
-  padding: 30px;
-  background: linear-gradient(125deg, #fff 45%, #f1f6ef);
+  padding: 28px;
+  background: var(--surface);
 }
 .about-identity {
   display: flex;
@@ -144,28 +144,29 @@ async function open(event: MouseEvent, link: ProjectLink) {
   border-radius: 18px;
 }
 .about-name {
-  font-size: 26px;
-  letter-spacing: -0.8px;
+  font-size: 24px;
+  letter-spacing: -0.01em;
 }
 .about-tagline {
   margin-top: 4px;
-  color: #63776b;
+  color: var(--ink-secondary);
   font-size: 13px;
 }
 .about-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 12px;
 }
 .about-badge {
-  padding: 3px 9px;
-  border: 1px solid #dfe8dc;
+  padding: 4px 8px;
+  border: 1px solid var(--soft-border);
   border-radius: 6px;
-  background: #f3f7f0;
+  background: var(--soft);
   color: var(--green);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 .about-story {
   margin-top: 25px;
@@ -193,41 +194,41 @@ async function open(event: MouseEvent, link: ProjectLink) {
 .about-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px;
-  margin: 20px 0;
+  gap: 12px;
+  margin: 16px 0;
 }
 .about-link {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
-  padding: 21px;
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
   transition:
-    background 0.15s,
-    border-color 0.15s;
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out);
 }
 .about-link:hover {
-  border-color: #b5c9b6;
-  background: #f7faf5;
+  border-color: var(--line-strong);
+  background: var(--surface-subtle);
 }
 .about-page a:focus-visible {
-  outline: 3px solid #bdd2c2;
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .about-link-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 43px;
-  height: 43px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--soft);
   color: var(--green);
 }

@@ -121,12 +121,15 @@ impl Runtime {
                         let epoch = rt.epoch.load(Ordering::Acquire);
                         let power = rt.system_events.state().power;
                         let started = Instant::now();
-                        rt.trace("display.topologyScanStarted", json!({"cause":cause}))
-                            .await;
+                        let trace_scan = cause != "periodic";
+                        if trace_scan {
+                            rt.trace("display.topologyScanStarted", json!({"cause":cause}))
+                                .await;
+                        }
                         if let Err(error) = rt.refresh_topology().await {
                             rt.trace(
                                 "display.topologyScanFailed",
-                                json!({"error":error.to_string()}),
+                                json!({"cause":cause,"error":error.to_string()}),
                             )
                             .await;
                         }
@@ -136,13 +139,15 @@ impl Runtime {
                         {
                             rt.refresh_display_after_resume().await;
                         }
-                        rt.trace(
-                            "display.topologyScanFinished",
-                            json!({"cause":cause,
-                            "elapsedMs":started.elapsed().as_millis(),
-                            "ready":*rt.topology_ready.borrow()}),
-                        )
-                        .await;
+                        if trace_scan {
+                            rt.trace(
+                                "display.topologyScanFinished",
+                                json!({"cause":cause,
+                                "elapsedMs":started.elapsed().as_millis(),
+                                "ready":*rt.topology_ready.borrow()}),
+                            )
+                            .await;
+                        }
                     });
                 }
             }
