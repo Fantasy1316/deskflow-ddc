@@ -153,12 +153,10 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
     'https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz',
     '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80',
   )
-  copyFileSync(qtSource, join(target, 'qtbase-everywhere-src-6.8.3.tar.xz'))
   run('tar', ['-xJf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'])
   cpSync(join(buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'), join(target, 'licenses/qtbase'), {
     recursive: true,
   })
-  copyFileSync(opensslSource, join(target, `openssl-${opensslVersion}-source.tar.gz`))
   cpSync(
     join(sslRoot, `openssl-${opensslVersion}/LICENSE.txt`),
     join(target, 'licenses/OPENSSL-LICENSE.txt'),
@@ -166,7 +164,11 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
   writeFileSync(
     join(target, 'ddc-patches/README.txt'),
     'Modified Deskflow core: primary entry mapping, receiver visible-screen geometry and local cursor recovery, ordered primary cursor capture, unchanged-option reload suppression, transport diagnostics.\n' +
-      'Build recipe and all changed headers/scripts are included here. Original source, Qt 6.8.3 source and OpenSSL source are alongside this directory.\n' +
+      'Build recipe and all changed headers/scripts are included here. License texts are in ../licenses/.\n' +
+      'Corresponding upstream source archives (verified by SHA-256):\n' +
+      `- Deskflow 1.27.0 (${sourceRevision}): https://codeload.github.com/deskflow/deskflow/tar.gz/${sourceRevision} (sha256: d2a7b6686deda74095f5a8fe88826d4cdd5554f5e0a5362eec3e654098aa4191)\n` +
+      '- Qt 6.8.3 qtbase: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz (sha256: 56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80)\n' +
+      `- OpenSSL ${opensslVersion}: https://github.com/openssl/openssl/releases/download/openssl-${opensslVersion}/openssl-${opensslVersion}.tar.gz (sha256: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a)\n` +
       'Reproduce from the project source with Node.js, CMake, Ninja, the Qt 6.8.3 macOS SDK and pnpm prepare:engine.\n' +
       'Qt is dynamically linked; its libraries may be replaced in the private engine cache.\n',
   )

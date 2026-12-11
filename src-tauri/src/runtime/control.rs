@@ -1,5 +1,67 @@
 use super::*;
 
+struct RetryTraceState {
+    last_failure: Option<(String, String)>,
+    suppressed: u64,
+    last_emitted: std::time::Instant,
+}
+
+impl RetryTraceState {
+    const SUMMARY_INTERVAL: Duration = Duration::from_secs(60);
+
+    fn new() -> Self {
+        Self {
+            last_failure: None,
+            suppressed: 0,
+            last_emitted: std::time::Instant::now()
+                .checked_sub(Self::SUMMARY_INTERVAL)
+                .unwrap_or_else(std::time::Instant::now),
+        }
+    }
+
+    fn should_trace_timer_retry(&self) -> bool {
+        self.last_failure.is_none() || self.last_emitted.elapsed() >= Self::SUMMARY_INTERVAL
+    }
+
+    fn should_trace_attempt(&self, address: &str) -> bool {
+        match &self.last_failure {
+            Some((last_addr, _)) if last_addr == address => {
+                self.last_emitted.elapsed() >= Self::SUMMARY_INTERVAL
+            }
+            _ => true,
+        }
+    }
+
+    fn record_failure(&mut self, address: &str, error: &str) -> Option<u64> {
+        let same = self
+            .last_failure
+            .as_ref()
+            .is_some_and(|(a, e)| a == address && e == error);
+        if same && self.last_emitted.elapsed() < Self::SUMMARY_INTERVAL {
+            self.suppressed = self.suppressed.saturating_add(1);
+            return None;
+        }
+        let prior = std::mem::take(&mut self.suppressed);
+        self.last_failure = Some((address.to_owned(), error.to_owned()));
+        self.last_emitted = std::time::Instant::now();
+        Some(prior)
+    }
+
+    fn take_suppressed(&mut self) -> Option<(String, String, u64)> {
+        if self.suppressed == 0 {
+            return None;
+        }
+        let (addr, err) = self.last_failure.take()?;
+        let count = std::mem::take(&mut self.suppressed);
+        Some((addr, err, count))
+    }
+
+    fn reset(&mut self) {
+        self.last_failure = None;
+        self.suppressed = 0;
+    }
+}
+
 async fn wait_identified(
     mut peer: watch::Receiver<Option<Identity>>,
     closed: &CancellationToken,
@@ -417,6 +479,7 @@ impl Runtime {
         let mut checks = self.system_events.connection_checks();
         let mut topology = self.topology_ready.subscribe();
         let mut next_discovery = tokio::time::Instant::now();
+        let mut retry_trace = RetryTraceState::new();
         while !cancel.is_cancelled() && self.epoch.load(Ordering::Acquire) == epoch {
             if !wait_topology(topology.clone(), &cancel).await {
                 break;
@@ -439,7 +502,13 @@ impl Runtime {
             let quick_retry = !candidates.is_empty();
             let mut attempted = vec![];
             let ended = self
-                .try_candidates(candidates, &mut attempted, epoch, &cancel)
+                .try_candidates(
+                    candidates,
+                    &mut attempted,
+                    &mut retry_trace,
+                    epoch,
+                    &cancel,
+                )
                 .await;
             // A verified address normally reconnects before any mDNS/DNS wait.
             // Refresh discovery after failures, but not on every fast retry.
@@ -476,8 +545,14 @@ impl Runtime {
                 };
                 match candidates {
                     Ok(candidates) => {
-                        self.try_candidates(candidates, &mut attempted, epoch, &cancel)
-                            .await;
+                        self.try_candidates(
+                            candidates,
+                            &mut attempted,
+                            &mut retry_trace,
+                            epoch,
+                            &cancel,
+                        )
+                        .await;
                     }
                     Err(e) => self.log("error", &e.to_string()).await,
                 }
@@ -498,12 +573,14 @@ impl Runtime {
             let Some(cause) = wait_retry(&mut checks, &mut topology, &cancel, delay).await else {
                 break;
             };
-            self.trace(
-                "connection.retry",
-                json!({"cause":cause,
-                "waitedMs":waiting.elapsed().as_millis()}),
-            )
-            .await;
+            if cause != "timer" || retry_trace.should_trace_timer_retry() {
+                self.trace(
+                    "connection.retry",
+                    json!({"cause":cause,
+                    "waitedMs":waiting.elapsed().as_millis()}),
+                )
+                .await;
+            }
         }
     }
 
@@ -511,6 +588,7 @@ impl Runtime {
         self: &Arc<Self>,
         candidates: Vec<discovery::Candidate>,
         attempted: &mut Vec<std::net::SocketAddr>,
+        retry_trace: &mut RetryTraceState,
         epoch: u64,
         cancel: &CancellationToken,
     ) -> bool {
@@ -526,12 +604,15 @@ impl Runtime {
                 continue;
             }
             attempted.push(candidate.address);
-            self.trace(
-                "connection.attempt",
-                json!({"address":candidate.address.to_string(),
-                "source":candidate.source}),
-            )
-            .await;
+            let address_str = candidate.address.to_string();
+            if retry_trace.should_trace_attempt(&address_str) {
+                self.trace(
+                    "connection.attempt",
+                    json!({"address":address_str,
+                    "source":candidate.source}),
+                )
+                .await;
+            }
             let result = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => return false,
@@ -540,6 +621,19 @@ impl Runtime {
             };
             match result {
                 Ok(socket) => {
+                    if let Some((prior_addr, prior_err, suppressed)) = retry_trace.take_suppressed()
+                    {
+                        self.trace(
+                            "connection.retriesSuppressed",
+                            json!({
+                                "address": prior_addr,
+                                "error": prior_err,
+                                "count": suppressed,
+                            }),
+                        )
+                        .await;
+                    }
+                    retry_trace.reset();
                     let id = self.session_sequence.fetch_add(1, Ordering::AcqRel) + 1;
                     self.active_session.store(id, Ordering::Release);
                     let result = self
@@ -562,14 +656,21 @@ impl Runtime {
                     }
                 }
                 Err(e) => {
-                    self.trace(
-                        "address.failed",
-                        json!({
-                            "address":candidate.address.to_string(), "source":candidate.source,
-                            "error":e.to_string(),
-                        }),
-                    )
-                    .await
+                    let error_str = e.to_string();
+                    if let Some(suppressed_prior) =
+                        retry_trace.record_failure(&address_str, &error_str)
+                    {
+                        self.trace(
+                            "address.failed",
+                            json!({
+                                "address": address_str,
+                                "source": candidate.source,
+                                "error": error_str,
+                                "suppressedPrior": suppressed_prior,
+                            }),
+                        )
+                        .await;
+                    }
                 }
             }
         }

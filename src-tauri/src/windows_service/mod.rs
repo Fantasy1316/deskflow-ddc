@@ -109,6 +109,8 @@ pub use client::start;
 pub use host::run_if_requested;
 #[cfg(windows)]
 pub use install::{manage, status};
+#[cfg(windows)]
+pub use win::pinned_runtime;
 #[cfg(test)]
 mod tests {
     use super::*;

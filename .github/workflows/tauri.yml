@@ -87,6 +87,8 @@ jobs:
           arch: 'win64_msvc2022_64'
           cache: true
       - run: pnpm prepare:engine
+      - if: runner.os == 'macOS'
+        run: node --test scripts/engine-patch.test.mjs
       - if: runner.os == 'Windows'
         run: node scripts/prepare-windows-bundler.mjs
       - uses: actions/cache/save@v4

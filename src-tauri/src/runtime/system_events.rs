@@ -121,7 +121,7 @@ impl Runtime {
                         let epoch = rt.epoch.load(Ordering::Acquire);
                         let power = rt.system_events.state().power;
                         let started = Instant::now();
-                        let trace_scan = cause != "periodic";
+                        let trace_scan = !matches!(cause, "periodic" | "retry");
                         if trace_scan {
                             rt.trace("display.topologyScanStarted", json!({"cause":cause}))
                                 .await;

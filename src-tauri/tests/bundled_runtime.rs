@@ -62,5 +62,16 @@ async fn official_runtime_extracts_and_runs_without_an_installed_deskflow() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(version.contains("1.27.0"), "unexpected engine: {version}");
+    #[cfg(windows)]
+    {
+        let runtime_dir = binary.parent().expect("windows core must sit in runtime/");
+        assert!(
+            runtime_dir.join("settings/Deskflow.conf").is_file(),
+            "missing portable mode marker settings/Deskflow.conf next to deskflow-core.exe"
+        );
+        let verified_service_copy = profile.path().join("service-verify");
+        deskflow_ddc_tauri::windows_service::pinned_runtime(runtime_dir, &verified_service_copy)
+            .expect("windows-engine-hashes.json does not match staged patched runtime");
+    }
     assert_eq!(bundle::install(&resources, profile.path()).unwrap(), binary);
 }

@@ -101,6 +101,50 @@ function writeWindowsEngineHashes(root, runtimeDir) {
   )
 }
 
+function collectBinaries(rootDir, out = []) {
+  for (const entry of readdirSync(rootDir, { withFileTypes: true })) {
+    const fullPath = join(rootDir, entry.name)
+    if (entry.isDirectory()) collectBinaries(fullPath, out)
+    else if (entry.isFile() && /\.(exe|dll)$/i.test(entry.name)) out.push(fullPath)
+  }
+  return out
+}
+
+function verifyWindowsRuntimeDependencies(runtimeDir) {
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const system32 = join(systemRoot, 'System32')
+  const binaries = collectBinaries(runtimeDir)
+  const stagedDlls = new Set(
+    binaries
+      .filter((file) => file.toLowerCase().endsWith('.dll'))
+      .map((file) => file.split(/[\\/]/).pop().toLowerCase()),
+  )
+  const mustBeBundled = /^(vcruntime|msvcp|concrt|vcomp|qt6|libssl|libcrypto|icu|pcre2|zlib|zstd|brotli)/i
+  const unresolved = []
+  for (const binary of binaries) {
+    const output = execFileSync('dumpbin', ['/nologo', '/dependents', binary], {
+      encoding: 'utf8',
+    })
+    for (const line of output.split(/\r?\n/)) {
+      const match = line.match(/^\s+([A-Za-z0-9._-]+\.dll)\s*$/)
+      if (!match) continue
+      const dll = match[1].toLowerCase()
+      if (stagedDlls.has(dll)) continue
+      if (mustBeBundled.test(dll)) {
+        unresolved.push(`${binary.split(/[\\/]/).pop()} -> ${dll} (must be bundled in runtime)`)
+        continue
+      }
+      if (dll.startsWith('api-ms-win-') || dll.startsWith('ext-ms-')) continue
+      if (!existsSync(join(system32, dll))) {
+        unresolved.push(`${binary.split(/[\\/]/).pop()} -> ${dll} (missing from runtime & System32)`)
+      }
+    }
+  }
+  if (unresolved.length > 0) {
+    throw new Error(`Unresolved Windows runtime DLL dependencies:\n${unresolved.join('\n')}`)
+  }
+}
+
 export function prepareWindowsCore({ root, cache, source, sourceRevision, target, arch }) {
   const files = [
     'scripts/patch-engine.mjs',
@@ -186,6 +230,10 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
   }
   copyVcRuntimeDlls(runtime)
 
+  // Verify every non-OS DLL (including all MSVC CRT, Qt 6, and OpenSSL 3 DLLs)
+  // is staged inside runtime/ rather than accidentally satisfied by CI System32.
+  verifyWindowsRuntimeDependencies(runtime)
+
   // Deskflow on Windows only resolves tls/ relative to --settings when
   // <exeDir>/settings/Deskflow.conf exists (portable mode); otherwise it falls
   // back to C:\ProgramData\Deskflow\tls and rejects every peer fingerprint.
@@ -217,7 +265,6 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
     'https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz',
     '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80',
   )
-  copyFileSync(qtSource, join(target, 'qtbase-everywhere-src-6.8.3.tar.xz'))
   run('tar', ['-xJf', qtSource, '-C', buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'])
   cpSync(join(buildRoot, 'qtbase-everywhere-src-6.8.3/LICENSES'), join(target, 'licenses/qtbase'), {
     recursive: true,
@@ -225,7 +272,10 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
   writeFileSync(
     join(target, 'ddc-patches/README.txt'),
     'Modified Deskflow core: Windows post-leave phantom warp delta suppression, unchanged-option reload suppression, transport diagnostics.\n' +
-      'Build recipe and all changed headers/scripts are included here. Original source and Qt 6.8.3 source are alongside this directory.\n' +
+      'Build recipe and all changed headers/scripts are included here. License texts are in ../licenses/.\n' +
+      'Corresponding upstream source archives (verified by SHA-256):\n' +
+      `- Deskflow 1.27.0 (${sourceRevision}): https://codeload.github.com/deskflow/deskflow/tar.gz/${sourceRevision} (sha256: d2a7b6686deda74095f5a8fe88826d4cdd5554f5e0a5362eec3e654098aa4191)\n` +
+      '- Qt 6.8.3 qtbase: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz (sha256: 56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80)\n' +
       'Reproduce from the project source on Windows with MSVC, CMake, Ninja, OpenSSL 3, Qt 6.8.3 and pnpm prepare:engine.\n' +
       'Qt is dynamically linked; its libraries may be replaced in the private engine cache.\n',
   )

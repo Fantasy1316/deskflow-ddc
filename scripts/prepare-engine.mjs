@@ -153,7 +153,6 @@ try {
   const archiveSha256 = digest(runtimeArchive)
   rmSync(join(target, runtimeFolder), { recursive: true, force: true })
   mkdirSync(join(target, 'licenses'), { recursive: true })
-  cpSync(source, join(target, `deskflow-${version}-source.tar.gz`))
   execFileSync('tar', ['-xzf', source, '-C', staging])
   const sourceDir = join(staging, `deskflow-${sourceRevision}`)
   cpSync(join(sourceDir, 'LICENSES'), join(target, 'licenses'), { recursive: true })
