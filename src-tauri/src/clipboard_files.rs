@@ -121,7 +121,7 @@ impl ClipboardBackend for NoopClipboard {
         Ok((0, vec![]))
     }
     fn write_files(&self, _paths: &[PathBuf]) -> Result<u64> {
-        bail!("当前平台暂不支持剪贴板文件同步")
+        anyhow::bail!("当前平台暂不支持剪贴板文件同步")
     }
 }
 
