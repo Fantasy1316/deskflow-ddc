@@ -252,6 +252,50 @@ fn text_matches_remote_offer(text: &str, offer: &ClipboardOffer, paths: &[PathBu
 }
 
 impl Runtime {
+    /// Cancel any in-flight clipboard file download/upload and dismiss the
+    /// syncing notice immediately so users can abort accidental large copies.
+    pub async fn cancel_clipboard_file_sync(self: &Arc<Self>) -> bool {
+        let mut cancelled_label: Option<String> = None;
+        {
+            let mut st = self.clipboard.state.lock().await;
+            if let Some(remote) = st.remote_offer.take() {
+                if matches!(
+                    remote.status,
+                    RemoteClipboardStatus::Announced | RemoteClipboardStatus::Fetching
+                ) {
+                    remote.fetch_cancel.cancel();
+                    cancelled_label = Some(remote.offer.label);
+                } else {
+                    st.remote_offer = Some(remote);
+                }
+            }
+            if let Some(local) = st.local_offer.as_ref() {
+                if !local.serve_cancel.is_cancelled() {
+                    local.serve_cancel.cancel();
+                    if cancelled_label.is_none() {
+                        cancelled_label = Some(local.offer.label.clone());
+                    }
+                }
+            }
+        }
+        let had_syncing_notice = self
+            .clipboard
+            .current_notice()
+            .is_some_and(|n| n.kind == ClipboardNoticeKind::Syncing);
+        self.clipboard.clear_syncing_notice();
+        if cancelled_label.is_some() || had_syncing_notice {
+            self.trace(
+                "clipboard.syncCancelled",
+                json!({"hadNotice": had_syncing_notice}),
+            )
+            .await;
+            self.log("info", "已取消当前剪贴板文件同步").await;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn start_clipboard_watch(self: &Arc<Self>) {
         if !self.clipboard.backend.supported() {
             return;
@@ -1477,5 +1521,46 @@ mod tests {
         let ready = coord.current_notice().unwrap();
         assert_eq!(ready.kind, ClipboardNoticeKind::Ready);
         assert_eq!(ready.percent, None);
+    }
+
+    #[tokio::test]
+    async fn cancel_clipboard_file_sync_aborts_active_fetch_and_clears_notice() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "client");
+        let fetch_cancel = CancellationToken::new();
+        {
+            let mut st = rt.clipboard.state.lock().await;
+            st.remote_offer = Some(RemoteClipboardOffer {
+                session: 1,
+                offer: ClipboardOffer {
+                    id: Uuid::new_v4(),
+                    label: "huge.iso".into(),
+                    entries: 1,
+                    bytes: 2 * 1024 * 1024 * 1024,
+                    hash: "a".repeat(64),
+                    auto_sync: false,
+                    prefetch: false,
+                },
+                status: RemoteClipboardStatus::Fetching,
+                fetch_cancel: fetch_cancel.clone(),
+                apply_on_ready: true,
+                applied: false,
+                sync_notified: true,
+                large_notified: false,
+                reapply_count: 0,
+            });
+        }
+        rt.clipboard.emit_notice(
+            ClipboardNoticeKind::Syncing,
+            "huge.iso".into(),
+            2 * 1024 * 1024 * 1024,
+            "正在同步".into(),
+        );
+        assert!(rt.cancel_clipboard_file_sync().await);
+        assert!(fetch_cancel.is_cancelled());
+        assert!(rt.clipboard.current_notice().is_none());
+        assert!(rt.clipboard.state.lock().await.remote_offer.is_none());
+        // Calling again when idle is a safe no-op.
+        assert!(!rt.cancel_clipboard_file_sync().await);
     }
 }

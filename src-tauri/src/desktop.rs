@@ -385,6 +385,7 @@ fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
 #[derive(Clone)]
 struct TrayControls {
     confirm_source: MenuItem<tauri::Wry>,
+    cancel_clipboard_sync: MenuItem<tauri::Wry>,
     local: MenuItem<tauri::Wry>,
     peer: MenuItem<tauri::Wry>,
     stop: MenuItem<tauri::Wry>,
@@ -393,6 +394,9 @@ struct TrayControls {
     busy: Arc<AtomicBool>,
 }
 impl TrayControls {
+    fn sync_clipboard_cancel(&self, syncing: bool) {
+        let _ = self.cancel_clipboard_sync.set_enabled(syncing);
+    }
     fn sync(&self, state: &Snapshot) {
         let idle = !self.busy.load(Ordering::Acquire);
         let _ = self
@@ -464,11 +468,24 @@ fn tray_action(id: &str) -> Option<Action> {
         _ => None,
     }
 }
+fn sync_clipboard_cancel_item(app: &tauri::AppHandle, syncing: bool) {
+    if let Some(controls) = app.try_state::<TrayControls>() {
+        controls.sync_clipboard_cancel(syncing);
+    }
+}
 fn handle_menu(app: &tauri::AppHandle, id: &str) {
     match id {
         "show" => show(app),
         "confirm-source" => display_source::open(app),
         "send-files" => file_send::open(app, true),
+        "cancel-clipboard-sync" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(rt) = app.try_state::<Arc<Runtime>>() {
+                    rt.cancel_clipboard_file_sync().await;
+                }
+            });
+        }
         "quit" => quit(app),
         _ => {
             let Some(action) = tray_action(id) else {
@@ -756,6 +773,13 @@ pub fn run() {
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, Some("CmdOrCtrl+Q"))?;
             let controls = TrayControls {
                 confirm_source: MenuItem::with_id(app, "confirm-source", "确认当前画面…", false, None::<&str>)?,
+                cancel_clipboard_sync: MenuItem::with_id(
+                    app,
+                    "cancel-clipboard-sync",
+                    "取消剪贴板文件同步",
+                    false,
+                    None::<&str>,
+                )?,
                 local: MenuItem::with_id(app, "switch-local", "切换到本机", false, None::<&str>)?,
                 peer: MenuItem::with_id(app, "switch-peer", "切换到另一台", false, None::<&str>)?,
                 stop: MenuItem::with_id(app, "stop", "停止共享", false, None::<&str>)?,
@@ -768,6 +792,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[
                 &show_item,
                 &controls.confirm_source,
+                &controls.cancel_clipboard_sync,
                 &PredefinedMenuItem::separator(app)?,
                 &controls.local,
                 &controls.peer,

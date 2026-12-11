@@ -249,6 +249,8 @@ const testReason = computed(() =>
     <DisplayTestStep
       v-if="draft.displayMethod === 'ddc'"
       :display-only="displayOnly"
+      :platform="state.platform"
+      :last-error="state.lastError"
       :config="value()"
       :local-name="state.config.deviceName"
       :peer-name="peerName"

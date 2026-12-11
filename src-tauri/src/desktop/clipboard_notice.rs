@@ -21,6 +21,12 @@ pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
             generation = generation.wrapping_add(1);
             let notice = rx.borrow_and_update().clone();
             apply_notice(&app, notice.as_ref());
+            sync_clipboard_cancel_item(
+                &app,
+                notice
+                    .as_ref()
+                    .is_some_and(|n| n.kind == ClipboardNoticeKind::Syncing),
+            );
             sync_tray_tooltip(&app, &runtime.snapshot().await);
 
             if let Some(ref current) = notice {

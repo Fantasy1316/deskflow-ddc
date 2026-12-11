@@ -31,6 +31,14 @@ export function errorGuidance(failure: ActionFailure) {
       destination: 'pairing',
       label: '检查设备连接',
     }
+  if (/SetVCPFeature|GetVCPFeature|m1ddc|ddc\/ci|vcp/i.test(message))
+    return {
+      summary,
+      advice:
+        '本机 DDC 指令未被显示器接受：请优先直连 DP/HDMI 线、关闭 Monitorian / BetterDisplay 等冲突软件、确认显示器 OSD 已开启 DDC/CI，或前往“显示器与输入”查看排查建议。',
+      destination: 'display',
+      label: '查看 DDC 排查建议',
+    }
   if (
     ['switch', 'testInput', 'scan', 'scanDisplays', 'checkOutput', 'restoreOutput'].includes(
       failure.action,

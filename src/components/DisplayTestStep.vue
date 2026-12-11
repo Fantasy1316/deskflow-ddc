@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useDisplayTest, type InputTarget } from '../composables/useDisplayTest'
+import { diagnoseDdcIssue } from '../shared/ddc-diagnosis'
 import type { Config } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
 const props = defineProps<{
@@ -9,6 +10,8 @@ const props = defineProps<{
   peerName: string
   disabled: boolean
   reason: string
+  platform?: string
+  lastError?: string | null
   displayOnly?: boolean
   execute: ActionRunner
 }>()
@@ -16,6 +19,14 @@ const pending = shallowRef<InputTarget | null>(null)
 const { results, test, confirm, canRemember, remembered, remember } = useDisplayTest(
   () => props.config,
   props.execute,
+)
+const diagnosis = computed(() =>
+  diagnoseDdcIssue({
+    platform: props.platform || '',
+    errorMessage: props.lastError,
+    localStatus: results.value.local,
+    peerStatus: results.value.peer,
+  }),
 )
 const labels = {
   idle: '尚未测试',
@@ -75,6 +86,13 @@ async function send() {
         </div>
       </div>
     </div>
+    <div v-if="diagnosis" class="ddc-diagnosis" role="status">
+      <strong>{{ diagnosis.title }}</strong>
+      <p>{{ diagnosis.summary }}</p>
+      <ol>
+        <li v-for="(step, idx) in diagnosis.steps" :key="idx">{{ step }}</li>
+      </ol>
+    </div>
     <div v-if="canRemember" class="form-footer">
       <span>{{
         remembered
@@ -103,3 +121,33 @@ async function send() {
     </div>
   </section>
 </template>
+
+<style scoped>
+.ddc-diagnosis {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #e6d5b8;
+  border-radius: 10px;
+  background: #fdf9f1;
+  color: #5c4520;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.ddc-diagnosis strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #4a3514;
+  font-size: 13.5px;
+}
+.ddc-diagnosis p {
+  margin: 0 0 10px;
+  color: #6b5228;
+}
+.ddc-diagnosis ol {
+  margin: 0;
+  padding-left: 18px;
+}
+.ddc-diagnosis li + li {
+  margin-top: 6px;
+}
+</style>
