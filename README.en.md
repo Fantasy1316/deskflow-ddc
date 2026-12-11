@@ -8,17 +8,17 @@
 
 Deskflow DDC helps two computers share a monitor, keyboard and mouse. It bundles **Deskflow 1.27.0**, so no separate input-sharing engine installation is needed. Either computer can provide the physical keyboard and mouse; roles are independent of the operating system.
 
-**Version 0.3.4** · [Downloads](https://github.com/Fantasy1316/deskflow-ddc/releases) · [Changelog, in Chinese](CHANGELOG.md) · [Report an issue](https://github.com/Fantasy1316/deskflow-ddc/issues)
+**Version 0.4.0** · [Downloads](https://github.com/Fantasy1316/deskflow-ddc/releases) · [Changelog, in Chinese](CHANGELOG.md) · [Report an issue](https://github.com/Fantasy1316/deskflow-ddc/issues)
 
 This is an independent project, not affiliated with the [Deskflow](https://github.com/deskflow/deskflow) maintainers. The application uses Rust, Tauri 2 and Vue 3. The current application interface is in Chinese; this README provides English usage instructions.
 
-## What's new in 0.3.4
+## What's new in 0.4.0
 
-- Fixes Windows-provider to Mac-receiver crossings that first placed the cursor on the Mac's invisible external desktop while the shared monitor displayed Windows. The Mac reports its visible separate display to Deskflow, using the same bounds for entry and subsequent motion.
-- Removes the 80ms delayed helper warp from this receiver path, reducing edge hesitation, flicker and unintended return crossings. Picture changes, display topology and reconnects update the reported bounds.
-- Restores the cursor when the Mac's local trackpad or directly connected mouse is used after remote input leaves. Injected input does not repeatedly reveal the hidden cursor.
-- Adds receiver geometry and cursor-recovery diagnostics, with regression coverage for continuous motion, route changes, stale packets and local hardware input.
-- Upgrade both endpoints to 0.3.4; existing settings and pairing are retained. Update the Windows secure-desktop service if used. Deskflow remains at 1.27.0 and Windows keeps the official engine. Intel Mac support remains experimental and Ubuntu packages remain **Beta**. See the [changelog](CHANGELOG.md) for earlier features.
+- **Cross-machine file copy/paste:** copy files or folders via the system clipboard between macOS and Windows (`Cmd/Ctrl+C` → cross screen → `Cmd/Ctrl+V`) over the encrypted transfer channel, with native sync progress indicators and one-click tray cancellation.
+- **Fixes Windows-provider to Mac-receiver cursor jumps:** Windows now builds Deskflow 1.27.0 from the same pinned source with reproducible patches, suppressing post-`leave()` phantom warp deltas on high-DPI / multi-monitor setups and verifying all bundled MSVC/Qt/OpenSSL DLLs in CI.
+- **DDC failure self-diagnosis:** surfaces platform-specific troubleshooting steps when DDC input tests or switches fail or do not match the expected screen.
+- **UI polish, slimmer packages and quieter logs:** refined typography and spacing; removed large upstream source tarballs from end-user installers (~26 MB on Windows, ~30 MB on macOS ARM64, while keeping full licenses, patch recipes and verified upstream URLs); deduplicated high-frequency offline retry and background scan traces.
+- Upgrade both endpoints to 0.4.0; existing settings and pairing are retained. Update the Windows secure-desktop service if used. Deskflow remains at 1.27.0. Intel Mac support remains experimental and Ubuntu packages remain **Beta**. See the [changelog](CHANGELOG.md) for earlier features.
 
 ## Features
 
@@ -28,7 +28,7 @@ This is an independent project, not affiliated with the [Deskflow](https://githu
 - **Optional fallback without DDC:** experimental output control on macOS and Windows can trigger a monitor's automatic input selection.
 - **Hostnames with IP fallback:** device discovery, fresh hostname resolution, backup IP addresses and previously authenticated addresses.
 - **Modifier mapping and clipboard sharing:** optionally map Mac Command to Windows Ctrl, and configure clipboard sharing and size limits.
-- **File and directory transfers:** encrypted direct transfers, large files, receiver approval, pause/resume, SHA-256 verification and name-conflict choices.
+- **File transfers & clipboard file sync:** encrypted direct transfers for large files/folders (approval, pause/resume, SHA-256 verification), plus cross-machine clipboard file copy/paste between macOS and Windows with native progress and tray cancellation.
 - **Launch at login and automatic sharing:** separate options, both disabled by default.
 - **Status and recovery:** switching progress, source confirmation, tray reminders, output recovery and diagnostics from both computers.
 - **About and updates:** project links, usage guidance and a manual check for the latest stable release.
@@ -65,13 +65,13 @@ If DDC cannot be used, try the experimental compatibility mode below. Monitors w
 
 ## Installation and upgrades
 
-1. Download the package for your system and architecture from [Releases](https://github.com/Fantasy1316/deskflow-ddc/releases). Use **0.3.4 on both computers** for full sharing.
+1. Download the package for your system and architecture from [Releases](https://github.com/Fantasy1316/deskflow-ddc/releases). Use **0.4.0 on both computers** for full sharing.
 2. Before upgrading, stop sharing and quit the old applications and any independent Deskflow instances on both computers. This application does not take over engines started by another application.
 3. On macOS, extract and move `Deskflow DDC.app` to Applications, then open it and grant the requested Accessibility/Input Monitoring permissions. Permissions can be checked again from the application. Permission for the main application does not necessarily grant permission to the bundled engine.
 4. On Windows, run the installer, or fully extract the portable package and open `Deskflow DDC.exe`. Keep its DLLs and `resources` directory together. Allow application network access through the firewall; install WebView2 Runtime if it is missing.
 5. If Windows secure-desktop control is enabled, **install/update the background service** from Sharing Settings after upgrading.
 
-Version 0.3.4 retains the 0.2 / 0.3-series configuration, device identity, pairing credentials and startup preferences. There is no need to delete configuration. Version 0.1 uses separate data; its device settings can be imported from Devices & Pairing (**设备与配对 → 导入旧版配置**), after which pairing and monitor mappings must be checked again.
+Version 0.4.0 retains the 0.2 / 0.3-series configuration, device identity, pairing credentials and startup preferences. There is no need to delete configuration. Version 0.1 uses separate data; its device settings can be imported from Devices & Pairing (**设备与配对 → 导入旧版配置**), after which pairing and monitor mappings must be checked again.
 
 The project currently does not provide Developer ID notarization or Windows publisher signing. Your OS may show an unknown-developer warning. Check the individual release and use packages from a trusted source.
 
@@ -159,7 +159,7 @@ Transfers stream data rather than loading whole files into memory. A separate en
 - Files larger than 4 GiB are supported subject to the destination filesystem. Limits per batch are 100,000 files/directories, 64 directory levels and 256 root items; up to four tasks run concurrently.
 - Incomplete data is stored under `.deskflow-ddc-TASK_ID.partial` in the destination. Do not move or modify it before completion. Canceling reception removes incomplete cache; removing a task record does not delete completed files.
 - Symbolic links, junctions and special files are unsupported. Permissions, extended attributes and resource forks are not preserved; this is not a system-backup tool.
-- System-level file copy/paste and dragging a file directly across screen boundaries are not provided.
+- System-level file/folder copy/paste is supported between macOS and Windows (files over 100 MB should use the send panel/tray; active syncs can be cancelled from the tray menu). Dragging a file directly across screen boundaries is not yet provided.
 - Stopping input sharing closes the control connection, but an established file transfer can continue. Pause/cancel file tasks separately. Switching to display-only mode pauses incomplete transfers.
 
 ## Windows lock screen and password entry
