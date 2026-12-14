@@ -1,0 +1,67 @@
+name: Monitor Compatibility Report / 显示器兼容性反馈
+description: Submit a verified monitor setup to docs/COMPATIBILITY.md / 提交你实测过的显示器切源配置
+title: "[Monitor] "
+labels: ["monitor-compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢分享你的实测结果！审核后会收录进 `docs/COMPATIBILITY.md` 帮助更多用户。  
+        Thanks for sharing your setup! Verified entries will be added to `docs/COMPATIBILITY.md`.
+
+  - type: input
+    id: model
+    attributes:
+      label: Monitor Brand & Model / 显示器品牌与型号
+      placeholder: "e.g. Dell U2723QE / LG 27UP850"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS Combination / 两台电脑的系统
+      placeholder: "e.g. macOS 15 (M3 Pro) + Windows 11 (RTX 4070)"
+    validations:
+      required: true
+
+  - type: input
+    id: cables
+    attributes:
+      label: Ports & Cables / 接口与线缆
+      placeholder: "e.g. Mac USB-C -> DP, Windows DP -> DP"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: method
+    attributes:
+      label: Working Switch Method / 实测可用的切屏方式
+      options:
+        - "Bidirectional DDC (0x60) / 双端标准 DDC"
+        - "Bidirectional DDC (macOS input-alt 0xF4 + Windows 0x60)"
+        - "Hybrid (One side DDC + One side Signal) / 混合切屏"
+        - "Signal Fallback (Both sides) / 双端信号切屏"
+        - "One-way only / 仅单向成功"
+        - "Unsupported / 不支持切源"
+    validations:
+      required: true
+
+  - type: textarea
+    id: codes
+    attributes:
+      label: Verified Input Values & Capabilities / 实测输入源数值与检测结果
+      placeholder: |
+        - Mac localInput / peerInput: e.g. 27 / 15
+        - Windows localInput / peerInput: e.g. 15 / 27
+        - Capabilities detected (if any): e.g. 0F 11 12 1B
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: OSD Settings or Extra Notes / 显示器菜单设置或补充说明
+      placeholder: "e.g. Needed to turn off Deep Sleep in OSD"
+    validations:
+      required: false

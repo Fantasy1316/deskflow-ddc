@@ -19,6 +19,7 @@
     <a href="README.md">简体中文</a> ·
     <strong>English</strong> ·
     <a href="https://github.com/Fantasy1316/deskflow-ddc/releases">Downloads</a> ·
+    <a href="docs/COMPATIBILITY.md">Monitor Compatibility</a> ·
     <a href="CHANGELOG.md">Changelog (ZH)</a> ·
     <a href="https://github.com/Fantasy1316/deskflow-ddc/issues">Report an issue</a>
   </p>
@@ -30,7 +31,7 @@
 
 Deskflow DDC is built for two computers sharing a single monitor. It bundles **Deskflow 1.27.0**, so no separate input-sharing installation is needed. Either computer can host the physical keyboard and mouse; roles are independent of the OS (Mac + Windows, Mac + Mac, Windows + Windows, etc.).
 
-> This is an independent community project, not affiliated with the [Deskflow](https://github.com/deskflow/deskflow) maintainers. Built with Rust, Tauri 2 and Vue 3. The current app UI is in Chinese.
+> This is an independent community project, not affiliated with the [Deskflow](https://github.com/deskflow/deskflow) maintainers. Built with Rust, Tauri 2 and Vue 3. Supports English and Chinese UI.
 
 ---
 
