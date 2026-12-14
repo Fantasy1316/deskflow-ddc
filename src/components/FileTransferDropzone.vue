@@ -2,6 +2,7 @@
 import { shallowRef } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useFileDrop } from '../composables/useFileDrop'
+import { t } from '../i18n'
 import type { FileAction } from '../shared/transfers'
 const props = defineProps<{ disabled: boolean; busy: boolean }>()
 const emit = defineEmits<{ action: [action: FileAction] }>()
@@ -27,14 +28,14 @@ const { dragging, error } = useFileDrop(
     <span class="dropzone-icon"><AppIcon name="upload" :size="32" /></span>
     <span class="dropzone-title">{{
       busy
-        ? '正在处理，请稍候…'
+        ? t('正在处理，请稍候…')
         : dragging && !disabled
-          ? '松开即可发送'
-          : '点击或将文件、目录拖到此处'
+          ? t('松开即可发送')
+          : t('点击或将文件、目录拖到此处')
     }}</span>
-    <span id="file-dropzone-hint" class="dropzone-hint"
-      >点击选择文件，支持多选；文件夹可直接拖入，保留完整目录结构。</span
-    >
+    <span id="file-dropzone-hint" class="dropzone-hint">{{
+      t('点击选择文件，支持多选；文件夹可直接拖入，保留完整目录结构。')
+    }}</span>
   </button>
   <p v-if="error" class="dropzone-error copyable-text" role="alert">{{ error }}</p>
 </template>

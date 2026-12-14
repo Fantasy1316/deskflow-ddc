@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { t } from '../i18n'
 import type { ScreenSide } from '../shared/types'
 
 const props = defineProps<{
@@ -10,19 +11,24 @@ const props = defineProps<{
   peerName: string
 }>()
 const side = defineModel<'off' | ScreenSide>({ required: true })
-const positions = [
-  { id: 'left', label: '左侧' },
-  { id: 'right', label: '右侧' },
-  { id: 'top', label: '上方' },
-  { id: 'bottom', label: '下方' },
-] as const
+const positions = computed(
+  () =>
+    [
+      { id: 'left', label: t('左侧') },
+      { id: 'right', label: t('右侧') },
+      { id: 'top', label: t('上方') },
+      { id: 'bottom', label: t('下方') },
+    ] as const,
+)
 const stage = ref<HTMLElement>()
 const dragging = ref(false)
 const candidate = ref<ScreenSide>('left')
 const shownSide = computed(() =>
   dragging.value ? candidate.value : side.value === 'off' ? 'left' : side.value,
 )
-const edge = computed(() => ({ left: '左', right: '右', top: '上', bottom: '下' })[shownSide.value])
+const edge = computed(
+  () => ({ left: t('左'), right: t('右'), top: t('上'), bottom: t('下') })[shownSide.value],
+)
 let pointerId: number | undefined
 let start: { x: number; y: number } | undefined
 
@@ -79,7 +85,7 @@ function keyboardMove(event: KeyboardEvent) {
     <div
       ref="stage"
       :class="['screen-layout-stage', { disabled, dragging }]"
-      aria-label="电脑屏幕布局"
+      :aria-label="t('电脑屏幕布局')"
     >
       <button
         v-for="position in positions"
@@ -87,7 +93,7 @@ function keyboardMove(event: KeyboardEvent) {
         type="button"
         :class="['screen-layout-slot', position.id, { target: shownSide === position.id }]"
         :disabled="disabled"
-        :aria-label="`将键鼠提供端放到接收端${position.label}`"
+        :aria-label="t('将键鼠提供端放到接收端{side}', { side: position.label })"
         :aria-pressed="side === position.id"
         @click="choose(position.id)"
       >
@@ -95,13 +101,13 @@ function keyboardMove(event: KeyboardEvent) {
       </button>
       <div class="screen-layout-peer">
         <AppIcon name="monitor" :size="29" /><strong>{{ peerName }}</strong
-        ><small>键鼠接收端</small>
+        ><small>{{ t('键鼠接收端') }}</small>
       </div>
       <button
         type="button"
         :disabled="disabled"
         :class="['screen-layout-host', shownSide, { inactive: side === 'off' }]"
-        aria-label="拖动键鼠提供端，或用方向键调整布局"
+        :aria-label="t('拖动键鼠提供端，或用方向键调整布局')"
         aria-describedby="screen-layout-help"
         @pointerdown="startDrag"
         @pointermove="moveDrag"
@@ -112,23 +118,23 @@ function keyboardMove(event: KeyboardEvent) {
         @click="choose(shownSide)"
       >
         <AppIcon name="laptop" :size="27" /><strong>{{ hostName }}</strong
-        ><small>{{ readOnly ? '键鼠提供端' : '键鼠提供端 · 拖动调整' }}</small>
+        ><small>{{ readOnly ? t('键鼠提供端') : t('键鼠提供端 · 拖动调整') }}</small>
       </button>
     </div>
     <p id="screen-layout-help" class="screen-layout-help">
       {{
         readOnly
-          ? '此处显示键鼠提供端设置的电脑布局。'
-          : '拖动键鼠提供端到接收端的左、右、上、下方，也可点击位置或使用方向键。'
+          ? t('此处显示键鼠提供端设置的电脑布局。')
+          : t('拖动键鼠提供端到接收端的左、右、上、下方，也可点击位置或使用方向键。')
       }}
     </p>
     <p class="screen-layout-route" role="status">
       {{
         side === 'off'
           ? readOnly
-            ? '当前未启用跨屏，连接后显示提供端设置。'
-            : '跨屏尚未启用，选择位置即可启用。'
-          : `从接收端的${edge}边缘进入提供端，反向滑动返回接收端。`
+            ? t('当前未启用跨屏，连接后显示提供端设置。')
+            : t('跨屏尚未启用，选择位置即可启用。')
+          : t('从接收端的{edge}边缘进入提供端，反向滑动返回接收端。', { edge })
       }}
     </p>
   </div>

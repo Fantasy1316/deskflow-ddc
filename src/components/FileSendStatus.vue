@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import type { FileSendActivity } from '../composables/useFileSendPanel'
+import { t } from '../i18n'
 import { formatBytes } from '../shared/transfers'
 
 const props = defineProps<{
@@ -24,20 +25,20 @@ const title = computed(() => {
   if (!job) return ''
   switch (job.status) {
     case 'complete':
-      return `${job.items} 项已发送完成`
+      return t('{count} 项已发送完成', { count: job.items })
     case 'waiting':
     case 'pending':
-      return `已添加 ${job.items} 项，等待对方接收`
+      return t('已添加 {count} 项，等待对方接收', { count: job.items })
     case 'connecting':
-      return '正在建立传输连接'
+      return t('正在建立传输连接')
     case 'transferring':
-      return `发送与校验中 · ${progress.value}%`
+      return t('发送与校验中 · {progress}%', { progress: progress.value })
     case 'paused':
-      return '发送已暂停'
+      return t('发送已暂停')
     case 'cancelled':
-      return '发送已取消'
+      return t('发送已取消')
     case 'conflict':
-      return '等待对方处理同名项目'
+      return t('等待对方处理同名项目')
     default:
       return ''
   }
@@ -65,7 +66,7 @@ const detail = computed(
           :disabled="disabled"
           @click="$emit('retry')"
         >
-          重试
+          {{ t('重试') }}
         </button>
       </div>
       <div
@@ -75,7 +76,7 @@ const detail = computed(
         :aria-valuenow="progress"
         aria-valuemin="0"
         aria-valuemax="100"
-        aria-label="最近发送进度"
+        :aria-label="t('最近发送进度')"
       >
         <span :style="{ width: `${progress}%` }" />
       </div>
@@ -86,7 +87,7 @@ const detail = computed(
       class="text-button"
       @click="$emit('showTransfers')"
     >
-      查看传输<AppIcon name="chevron" :size="12" />
+      {{ t('查看传输') }}<AppIcon name="chevron" :size="12" />
     </button>
   </div>
 </template>

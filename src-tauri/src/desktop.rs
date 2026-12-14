@@ -347,6 +347,21 @@ async fn report_error(
         .await;
     Ok(())
 }
+#[tauri::command]
+async fn set_locale(
+    app: tauri::AppHandle,
+    runtime: tauri::State<'_, Arc<Runtime>>,
+    locale: String,
+) -> Result<(), String> {
+    crate::i18n::set_locale(&locale);
+    let snap = runtime.snapshot().await;
+    if let Some(controls) = app.try_state::<TrayControls>() {
+        controls.sync(&snap);
+    }
+    sync_tray_tooltip(&app, &snap);
+    clipboard_notice::refresh_locale(&app, &runtime);
+    Ok(())
+}
 fn show(app: &tauri::AppHandle) {
     display_source::close(app);
     file_send::hide(app);
@@ -359,19 +374,20 @@ fn show(app: &tauri::AppHandle) {
     }
 }
 fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
+    use crate::i18n::pick;
     if let Some(tray) = app.tray_by_id("main-tray") {
         let status = if snapshot.local_output_recovery_pending {
-            "本机显示输出待恢复"
+            pick("本机显示输出待恢复", "Local display recovery pending")
         } else if snapshot.needs_signal_source_confirmation() {
-            "请确认当前画面"
+            pick("请确认当前画面", "Confirm active display")
         } else if snapshot.engine == "ready" {
-            "共享中"
+            pick("共享中", "Sharing")
         } else if snapshot.running {
-            "等待连接"
+            pick("等待连接", "Waiting for peer")
         } else if snapshot.last_error.is_some() {
-            "需要处理"
+            pick("需要处理", "Attention needed")
         } else {
-            "已停止"
+            pick("已停止", "Stopped")
         };
         let suffix = app
             .try_state::<Arc<Runtime>>()
@@ -384,6 +400,8 @@ fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
 }
 #[derive(Clone)]
 struct TrayControls {
+    show: MenuItem<tauri::Wry>,
+    send_files: Option<MenuItem<tauri::Wry>>,
     confirm_source: MenuItem<tauri::Wry>,
     cancel_clipboard_sync: MenuItem<tauri::Wry>,
     local: MenuItem<tauri::Wry>,
@@ -391,6 +409,7 @@ struct TrayControls {
     stop: MenuItem<tauri::Wry>,
     restore_local_output: MenuItem<tauri::Wry>,
     lock: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
     busy: Arc<AtomicBool>,
 }
 impl TrayControls {
@@ -398,7 +417,22 @@ impl TrayControls {
         let _ = self.cancel_clipboard_sync.set_enabled(syncing);
     }
     fn sync(&self, state: &Snapshot) {
+        use crate::i18n::pick;
         let idle = !self.busy.load(Ordering::Acquire);
+        let _ = self.show.set_text(pick("打开主界面", "Open Deskflow DDC"));
+        if let Some(item) = &self.send_files {
+            let _ = item.set_text(pick("发送文件…", "Send Files…"));
+        }
+        let _ = self
+            .confirm_source
+            .set_text(pick("确认当前画面…", "Confirm Active Display…"));
+        let _ = self
+            .cancel_clipboard_sync
+            .set_text(pick("取消剪贴板文件同步", "Cancel Clipboard File Sync"));
+        let _ = self
+            .lock
+            .set_text(pick("锁定 Windows 接收端", "Lock Windows Receiver"));
+        let _ = self.quit.set_text(pick("退出", "Quit"));
         let _ = self
             .confirm_source
             .set_enabled(idle && state.can_confirm_signal_source());
@@ -411,19 +445,19 @@ impl TrayControls {
                     && state.engine == "ready"
                     && state.display_status != "uncertain"));
         let _ = self.stop.set_text(if display_only {
-            "停用显示器切换"
+            pick("停用显示器切换", "Disable Display Switching")
         } else {
-            "停止共享"
+            pick("停止共享", "Stop Sharing")
         });
         let _ = self.local.set_text(if display_only {
-            "切换到本机输入"
+            pick("切换到本机输入", "Switch to Local Input")
         } else {
-            "切换到本机"
+            pick("切换到本机", "Switch to This Computer")
         });
         let _ = self.peer.set_text(if display_only {
-            "切换到另一输入"
+            pick("切换到另一输入", "Switch to Other Input")
         } else {
-            "切换到另一台"
+            pick("切换到另一台", "Switch to Other Computer")
         });
         let _ = self.local.set_enabled(can_switch);
         let _ = self.peer.set_enabled(can_switch);
@@ -436,9 +470,9 @@ impl TrayControls {
             .restore_local_output
             .set_enabled(idle && state.local_output_recovery_pending && !state.emergency_stopping);
         let _ = self.restore_local_output.set_text(if state.running {
-            "停止共享并恢复本机输出"
+            pick("停止共享并恢复本机输出", "Stop Sharing & Restore Display")
         } else {
-            "恢复本机显示输出"
+            pick("恢复本机显示输出", "Restore Local Display Output")
         });
         let _ = self.lock.set_enabled(
             idle && state.running
@@ -729,7 +763,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![snapshot, act, report_error, files::file_snapshot, files::file_action, file_send::file_send_snapshot, file_send::file_send_action])
+        .invoke_handler(tauri::generate_handler![snapshot, act, report_error, set_locale, files::file_snapshot, files::file_action, file_send::file_send_snapshot, file_send::file_send_action])
         .setup(|app| {
             let resource = if tauri::is_dev() {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources")
@@ -771,7 +805,13 @@ pub fn run() {
             install_dock_quit(app.handle())?;
             let show_item = MenuItem::with_id(app, "show", "打开主界面", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, Some("CmdOrCtrl+Q"))?;
+            #[cfg(any(target_os = "macos", windows))]
+            let send_files_item = Some(MenuItem::with_id(app, "send-files", "发送文件…", true, None::<&str>)?);
+            #[cfg(not(any(target_os = "macos", windows)))]
+            let send_files_item: Option<MenuItem<tauri::Wry>> = None;
             let controls = TrayControls {
+                show: show_item.clone(),
+                send_files: send_files_item.clone(),
                 confirm_source: MenuItem::with_id(app, "confirm-source", "确认当前画面…", false, None::<&str>)?,
                 cancel_clipboard_sync: MenuItem::with_id(
                     app,
@@ -785,6 +825,7 @@ pub fn run() {
                 stop: MenuItem::with_id(app, "stop", "停止共享", false, None::<&str>)?,
                 restore_local_output: MenuItem::with_id(app, "restore-local-output", "恢复本机显示输出", false, None::<&str>)?,
                 lock: MenuItem::with_id(app, "lock-peer", "锁定 Windows 接收端", false, None::<&str>)?,
+                quit: quit_item.clone(),
                 busy: Arc::new(AtomicBool::new(false)),
             };
             controls.sync(&tauri::async_runtime::block_on(runtime.snapshot()));
@@ -802,8 +843,9 @@ pub fn run() {
                 &PredefinedMenuItem::separator(app)?,
                 &quit_item,
             ])?;
-            #[cfg(any(target_os = "macos", windows))]
-            menu.insert(&MenuItem::with_id(app, "send-files", "发送文件…", true, None::<&str>)?, 1)?;
+            if let Some(ref send_files_item) = send_files_item {
+                menu.insert(send_files_item, 1)?;
+            }
             #[cfg(target_os = "macos")]
             {
                 use tauri::menu::Submenu;

@@ -3,6 +3,7 @@ import App from './App.vue'
 import './style.css'
 import type { RendererError } from './shared/types'
 import { installTauriBridge } from './transport/tauri'
+import { syncBackendLocale, t } from './i18n'
 window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true })
 window.addEventListener(
   'keydown',
@@ -34,6 +35,7 @@ window.addEventListener('unhandledrejection', (event) =>
 async function bootstrap() {
   const panel = new URLSearchParams(window.location.search).get('panel')
   if (panel !== 'file-send') await installTauriBridge()
+  void syncBackendLocale()
   const component =
     panel === 'file-send' ? (await import('./components/FileSendPanel.vue')).default : App
   const app = createApp(component)
@@ -44,6 +46,6 @@ void bootstrap().catch((error) => {
   const root = document.getElementById('app')
   if (root) {
     root.classList.add('copyable-text')
-    root.textContent = `无法连接应用后端：${String(error)}`
+    root.textContent = t('无法连接应用后端：{error}', { error: String(error) })
   }
 })

@@ -3,27 +3,32 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { projectLinks } from '../transport/project-links'
+import { locale, t } from '../i18n'
 
 const props = defineProps<{ currentVersion: string }>()
 const emit = defineEmits<{ openReleases: [event: MouseEvent] }>()
 const { state, check } = useUpdateCheck(props.currentVersion)
 const result = computed(() => (state.value.status === 'checked' ? state.value.result : null))
 const title = computed(() => {
-  if (state.value.status === 'checking') return '正在检查最新正式版…'
-  if (state.value.status === 'error') return '暂时无法检查更新'
-  if (result.value?.status === 'available') return `发现新版本 v${result.value.version}`
-  if (result.value?.status === 'current') return '当前已是最新正式版'
-  if (result.value?.status === 'ahead') return '当前版本高于最新正式版'
-  return '检查版本更新'
+  if (state.value.status === 'checking') return t('正在检查最新正式版…')
+  if (state.value.status === 'error') return t('暂时无法检查更新')
+  if (result.value?.status === 'available')
+    return t('发现新版本 v{version}', { version: result.value.version })
+  if (result.value?.status === 'current') return t('当前已是最新正式版')
+  if (result.value?.status === 'ahead') return t('当前版本高于最新正式版')
+  return t('检查版本更新')
 })
 const description = computed(() => {
   if (state.value.status === 'error') return state.value.message
-  if (result.value?.status === 'available') return '升级后可体验最新改进，两端请使用相同版本。'
-  if (result.value) return `GitHub 最新正式版：v${result.value.version}`
-  return '点击检查，从 GitHub 获取最新正式版信息。'
+  if (result.value?.status === 'available')
+    return t('升级后可体验最新改进，两端请使用相同版本。')
+  if (result.value) return t('GitHub 最新正式版：v{version}', { version: result.value.version })
+  return t('点击检查，从 GitHub 获取最新正式版信息。')
 })
 const publishedDate = computed(() =>
-  result.value?.publishedAt ? new Date(result.value.publishedAt).toLocaleDateString('zh-CN') : '',
+  result.value?.publishedAt
+    ? new Date(result.value.publishedAt).toLocaleDateString(locale.value)
+    : '',
 )
 </script>
 
@@ -48,17 +53,17 @@ const publishedDate = computed(() =>
       >
         {{
           state.status === 'checking'
-            ? '正在检查…'
+            ? t('正在检查…')
             : state.status === 'error'
-              ? '重新检查'
-              : '检查更新'
+              ? t('重新检查')
+              : t('检查更新')
         }}
       </button>
     </div>
     <div v-if="result || state.status === 'error'" class="update-result">
       <div class="update-meta">
-        <span v-if="publishedDate">发布于 {{ publishedDate }}</span>
-        <span v-else>当前版本 v{{ currentVersion }}</span>
+        <span v-if="publishedDate">{{ t('发布于 {date}', { date: publishedDate }) }}</span>
+        <span v-else>{{ t('当前版本 v{version}', { version: currentVersion }) }}</span>
         <a
           class="text-button update-download"
           :href="projectLinks.releases"
@@ -66,12 +71,12 @@ const publishedDate = computed(() =>
           rel="noopener noreferrer"
           @click="emit('openReleases', $event)"
         >
-          {{ result?.status === 'available' ? '前往下载' : '查看版本页面' }}
+          {{ result?.status === 'available' ? t('前往下载') : t('查看版本页面') }}
           <AppIcon name="external" :size="13" />
         </a>
       </div>
       <details v-if="result?.status === 'available' && result.notes" class="update-notes">
-        <summary>更新说明</summary>
+        <summary>{{ t('更新说明') }}</summary>
         <p>{{ result.notes }}</p>
       </details>
     </div>

@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { t } from '../i18n'
 
 export const projectLinks = {
   repository: 'https://github.com/Fantasy1316/deskflow-ddc',
@@ -18,6 +19,6 @@ export async function followProjectLink(
 ): Promise<void> {
   if (!isTauri()) return
   event.preventDefault()
-  if (!Object.hasOwn(projectLinks, link)) throw new Error('未知的项目链接')
+  if (!Object.hasOwn(projectLinks, link)) throw new Error(t('未知的项目链接'))
   await invoke<void>('plugin:opener|open_url', { url: projectLinks[link] })
 }

@@ -1,5 +1,6 @@
 import { onScopeDispose, readonly, shallowRef } from 'vue'
 import { checkForUpdates, type UpdateResult } from '../transport/updates'
+import { t } from '../i18n'
 
 type UpdateState =
   | { status: 'idle' | 'checking' }
@@ -23,7 +24,7 @@ export function useUpdateCheck(currentVersion: string) {
       if (!request.signal.aborted) {
         state.value = {
           status: 'error',
-          message: error instanceof Error ? error.message : '检查更新失败，请稍后重试。',
+          message: error instanceof Error ? error.message : t('检查更新失败，请稍后重试。'),
         }
       }
     } finally {

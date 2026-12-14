@@ -3,12 +3,13 @@ import type { Action, Config, Snapshot } from '../shared/types'
 import { defaultConfig } from '../shared/config'
 import { initializeBridge } from './bridge-state'
 import { displayMappingValid, saveThenStart, type ActionFailure } from '../shared/workspace'
+import { t } from '../i18n'
 
 function previewSnapshot(): Snapshot {
   return {
     cursorDisplays: [],
     sessionLayout: null,
-    config: defaultConfig('我的电脑'),
+    config: defaultConfig(t('我的电脑')),
     deviceId: 'preview',
     platform: 'preview',
     addresses: [],
@@ -76,26 +77,26 @@ export function useBridge() {
       if (!window.screenbridge) {
         if (action.type === 'save') {
           state.value = { ...state.value, config: structuredClone(action.config) }
-          notify('已更新预览配置。硬件功能请在桌面 App 中使用。')
-        } else throw new Error('当前为浏览器预览，请打开桌面 App 执行此操作。')
+          notify(t('已更新预览配置。硬件功能请在桌面 App 中使用。'))
+        } else throw new Error(t('当前为浏览器预览，请打开桌面 App 执行此操作。'))
       } else {
         await window.screenbridge.act(action)
         if (ticket !== generation) return false
         if (action.type === 'emergencyStop') {
           actionFailure.value = null
           dismissedRuntimeError.value = state.value.lastError
-          notify('共享已停止，已请求恢复输出')
+          notify(t('共享已停止，已请求恢复输出'))
         }
-        if (action.type === 'save') notify('设置已保存')
-        if (action.type === 'saveStartup') notify('启动设置已保存，下次启动应用时生效')
-        if (action.type === 'checkStartup') notify('登录启动项检测已完成')
-        if (action.type === 'copyPairing') notify('配对码已复制')
-        if (action.type === 'checkAccessibility') notify('权限检测已完成')
+        if (action.type === 'save') notify(t('设置已保存'))
+        if (action.type === 'saveStartup') notify(t('启动设置已保存，下次启动应用时生效'))
+        if (action.type === 'checkStartup') notify(t('登录启动项检测已完成'))
+        if (action.type === 'copyPairing') notify(t('配对码已复制'))
+        if (action.type === 'checkAccessibility') notify(t('权限检测已完成'))
         if (action.type === 'installWindowsService')
-          notify('后台服务已安装，请启用安全桌面控制并保存设置')
-        if (action.type === 'removeWindowsService') notify('后台服务已移除，已恢复普通共享模式')
-        if (action.type === 'checkWindowsService') notify('后台服务检测已完成')
-        if (action.type === 'lockPeer') notify('Windows 已接受锁屏请求')
+          notify(t('后台服务已安装，请启用安全桌面控制并保存设置'))
+        if (action.type === 'removeWindowsService') notify(t('后台服务已移除，已恢复普通共享模式'))
+        if (action.type === 'checkWindowsService') notify(t('后台服务检测已完成'))
+        if (action.type === 'lockPeer') notify(t('Windows 已接受锁屏请求'))
       }
       if (previousFailure?.action === action.type && actionFailure.value === previousFailure) {
         actionFailure.value = null
@@ -113,7 +114,7 @@ export function useBridge() {
       )
       actionFailure.value = {
         action: action.type,
-        message: message || '未收到错误详情，请导出诊断日志。',
+        message: message || t('未收到错误详情，请导出诊断日志。'),
         ...([
           'switch',
           'emergencyStop',

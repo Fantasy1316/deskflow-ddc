@@ -411,11 +411,30 @@ svg {
 
 .version {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   padding: 12px 8px 0;
   color: var(--nav-muted);
+}
+
+.locale-toggle {
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--nav-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.locale-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 @media (max-height: 580px) {

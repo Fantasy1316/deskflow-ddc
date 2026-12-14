@@ -68,9 +68,27 @@ fn shorten_label(label: &str, max_chars: usize) -> String {
     format!("{prefix}…{suffix}")
 }
 
+pub(super) fn refresh_locale(app: &tauri::AppHandle, runtime: &Runtime) {
+    let notice = runtime.clipboard.current_notice();
+    apply_notice(app, notice.as_ref());
+}
+
 #[cfg(any(windows, test))]
 fn format_hud_text(notice: &ClipboardNotice) -> String {
     let short = shorten_label(&notice.label, 18);
+    if crate::i18n::is_en() {
+        return match notice.kind {
+            ClipboardNoticeKind::Syncing => match notice.percent {
+                Some(pct) if pct > 0 => format!("Syncing \"{short}\" {pct}%"),
+                _ => format!("Syncing \"{short}\"…"),
+            },
+            ClipboardNoticeKind::Ready => format!("\"{short}\" ready to paste"),
+            ClipboardNoticeKind::TooLarge => {
+                format!("\"{short}\" exceeds 100 MB; use File Send")
+            }
+            ClipboardNoticeKind::Failed => format!("Failed to sync \"{short}\""),
+        };
+    }
     match notice.kind {
         ClipboardNoticeKind::Syncing => match notice.percent {
             Some(pct) if pct > 0 => format!("正在同步「{short}」{pct}%"),
@@ -85,6 +103,14 @@ fn format_hud_text(notice: &ClipboardNotice) -> String {
 pub(super) fn tooltip_suffix(runtime: &Runtime) -> Option<String> {
     let notice = runtime.clipboard.current_notice()?;
     let short = shorten_label(&notice.label, 24);
+    if crate::i18n::is_en() {
+        return Some(match notice.kind {
+            ClipboardNoticeKind::Syncing => format!("Syncing clipboard file \"{short}\""),
+            ClipboardNoticeKind::Ready => "Clipboard file ready to paste".into(),
+            ClipboardNoticeKind::TooLarge => "Clipboard file exceeds 100 MB; use File Send".into(),
+            ClipboardNoticeKind::Failed => "Clipboard file sync failed".into(),
+        });
+    }
     Some(match notice.kind {
         ClipboardNoticeKind::Syncing => format!("正在同步剪贴板文件「{short}」"),
         ClipboardNoticeKind::Ready => "剪贴板文件已就绪，可粘贴".into(),
@@ -97,14 +123,21 @@ fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
     #[cfg(target_os = "macos")]
     {
         if let Some(tray) = app.tray_by_id("main-tray") {
+            let en = crate::i18n::is_en();
             let title = notice.map(|n| match n.kind {
                 ClipboardNoticeKind::Syncing => match n.percent {
-                    Some(pct) if pct > 0 => format!(" 同步中 {pct}%"),
-                    _ => " 同步中…".into(),
+                    Some(pct) if pct > 0 => {
+                        if en {
+                            format!(" Syncing {pct}%")
+                        } else {
+                            format!(" 同步中 {pct}%")
+                        }
+                    }
+                    _ => if en { " Syncing…" } else { " 同步中…" }.into(),
                 },
-                ClipboardNoticeKind::Ready => " 可粘贴".into(),
-                ClipboardNoticeKind::TooLarge => " 超过100MB".into(),
-                ClipboardNoticeKind::Failed => " 同步失败".into(),
+                ClipboardNoticeKind::Ready => if en { " Ready" } else { " 可粘贴" }.into(),
+                ClipboardNoticeKind::TooLarge => if en { " >100MB" } else { " 超过100MB" }.into(),
+                ClipboardNoticeKind::Failed => if en { " Failed" } else { " 同步失败" }.into(),
             });
             let _ = tray.set_title(title.as_deref());
         }

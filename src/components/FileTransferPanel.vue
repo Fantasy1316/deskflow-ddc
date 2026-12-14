@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FileTransferTask from './FileTransferTask.vue'
 import FileTransferDropzone from './FileTransferDropzone.vue'
+import { t } from '../i18n'
 import type { FileAction, FileTransfer, FileTransferNetwork } from '../shared/transfers'
 const props = defineProps<{
   transfers: FileTransfer[]
@@ -26,16 +27,16 @@ const protectingInput = computed(
   <section>
     <div class="page-heading">
       <div>
-        <h1>文件与目录，直接送达。</h1>
-        <p>两端配对连接后选择内容，对端确认保存位置后开始接收。</p>
+        <h1>{{ t('文件与目录，直接送达。') }}</h1>
+        <p>{{ t('两端配对连接后选择内容，对端确认保存位置后开始接收。') }}</p>
       </div>
     </div>
     <div class="panel transfer-intro">
       <div class="panel-heading">
         <span class="section-icon"><AppIcon name="folder" /></span>
         <div>
-          <h2>发送文件或整个目录</h2>
-          <p>支持大文件、压缩包、子目录和空目录。文件内容在两台电脑间加密直传。</p>
+          <h2>{{ t('发送文件或整个目录') }}</h2>
+          <p>{{ t('支持大文件、压缩包、子目录和空目录。文件内容在两台电脑间加密直传。') }}</p>
         </div>
       </div>
       <FileTransferDropzone
@@ -44,17 +45,17 @@ const protectingInput = computed(
         @action="$emit('action', $event)"
       />
       <p v-if="protectingInput" class="hint" role="status">
-        键鼠优先：检测到连接延迟升高，正在降低文件发送速率；延迟恢复后将逐步提速。
+        {{ t('键鼠优先：检测到连接延迟升高，正在降低文件发送速率；延迟恢复后将逐步提速。') }}
       </p>
       <p class="hint">
         {{
           preview
-            ? '请在桌面应用中使用文件传输。'
+            ? t('请在桌面应用中使用文件传输。')
             : !connected
-              ? '请先在“设备与配对”中连接另一台电脑。'
+              ? t('请先在“设备与配对”中连接另一台电脑。')
               : !supported
-                ? '对端尚不支持文件传输，请更新两端应用。'
-                : '按原名直接保存到所选位置；同名时可选择替换、保留两者或停止。'
+                ? t('对端尚不支持文件传输，请更新两端应用。')
+                : t('按原名直接保存到所选位置；同名时可选择替换、保留两者或停止。')
         }}
       </p>
     </div>
@@ -78,11 +79,15 @@ const protectingInput = computed(
     />
     <div v-if="!transfers.length" class="panel empty-state">
       <AppIcon name="folder" :size="32" />
-      <p>还没有文件传输任务</p>
-      <small>选择要发送的文件或目录，接收端将在这里看到邀请。</small>
+      <p>{{ t('还没有文件传输任务') }}</p>
+      <small>{{ t('选择要发送的文件或目录，接收端将在这里看到邀请。') }}</small>
     </div>
     <p class="hint transfer-help">
-      暂停或断线会保留已接收部分。应用重启后，由发送端重新发送原任务，再在接收端继续接收。取消接收会清理未完成内容，已完成文件保留。第一版暂不支持符号链接、系统文件剪贴板和跨屏文件拖拽。
+      {{
+        t(
+          '暂停或断线会保留已接收部分。应用重启后，由发送端重新发送原任务，再在接收端继续接收。取消接收会清理未完成内容，已完成文件保留。第一版暂不支持符号链接、系统文件剪贴板和跨屏文件拖拽。',
+        )
+      }}
     </p>
   </section>
 </template>

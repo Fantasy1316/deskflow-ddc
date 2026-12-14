@@ -1,7 +1,8 @@
 import type { Config, DdcProfile, InputProtocol, Monitor, Snapshot } from './types'
+import { t } from '../i18n'
 
 export const protocolName = (protocol: InputProtocol) =>
-  protocol === 'input-alt' ? '兼容输入控制（部分 LG）' : '标准输入控制'
+  protocol === 'input-alt' ? t('兼容输入控制（部分 LG）') : t('标准输入控制')
 export const effectiveProtocol = (config: Config): InputProtocol =>
   config.ddcProtocol === 'auto' ? config.ddcAutoProtocol : config.ddcProtocol
 export const mappingSignature = (c: Config) =>
