@@ -8,6 +8,7 @@ import {
   pictureCommandLabel,
   shortDeviceName,
 } from '../../shared/workspace'
+import { t } from '../../i18n'
 const props = defineProps<{ state: Snapshot; busy: boolean }>()
 defineEmits<{ switch: [target: 'local' | 'peer']; lockPeer: []; navigate: [page: string] }>()
 const displayOnly = computed(() => props.state.config.mode === 'display-only')
@@ -25,7 +26,9 @@ const disabled = computed(
 )
 const localDisplayName = computed(() => shortDeviceName(props.state.config.deviceName))
 const peerDisplayName = computed(() =>
-  displayOnly.value ? '另一输入设备' : shortDeviceName(props.state.peer?.name) || '另一台电脑',
+  displayOnly.value
+    ? t('另一输入设备')
+    : shortDeviceName(props.state.peer?.name) || t('另一台电脑'),
 )
 const localHasInput = computed(
   () => !displayOnly.value && ready.value && props.state.activeDeviceId === props.state.deviceId,
@@ -52,22 +55,22 @@ const peerHasPicture = computed(() =>
 const activeName = computed(() =>
   props.state.activeDeviceId
     ? deviceName(props.state, props.state.activeDeviceId)
-    : '尚未建立键鼠共享',
+    : t('尚未建立键鼠共享'),
 )
 const controlLabel = computed(() =>
   displayOnly.value
     ? props.state.switching
-      ? '正在发送输入源指令…'
-      : '仅切换画面 · 键鼠不转移'
+      ? t('正在发送输入源指令…')
+      : t('仅切换画面 · 键鼠不转移')
     : props.state.switching
-      ? '正在协调切换…'
-      : '键鼠：' + activeName.value,
+      ? t('正在协调切换…')
+      : t('键鼠：{name}', { name: activeName.value }),
 )
 const localActionLabel = computed(() =>
-  displayOnly.value ? '切到本机输入' : '切到 ' + localDisplayName.value,
+  displayOnly.value ? t('切到本机输入') : t('切到 {name}', { name: localDisplayName.value }),
 )
 const peerActionLabel = computed(() =>
-  displayOnly.value ? '切到另一输入' : '切到 ' + peerDisplayName.value,
+  displayOnly.value ? t('切到另一输入') : t('切到 {name}', { name: peerDisplayName.value }),
 )
 const monitorName = computed(
   () =>
@@ -75,7 +78,7 @@ const monitorName = computed(
       ? props.state.outputDisplays?.find((m) => m.id === props.state.config.outputId)?.name
       : undefined) ||
     props.state.monitors.find((m) => m.id === props.state.config.displayId)?.name ||
-    (props.state.config.displayId ? '已配置的显示器' : '等待选择显示器'),
+    (props.state.config.displayId ? t('已配置的显示器') : t('等待选择显示器')),
 )
 const picture = computed(() => pictureCommandLabel(props.state))
 const videoMode = computed(() =>
@@ -86,17 +89,17 @@ const videoMode = computed(() =>
 const connectionLabel = computed(() =>
   displayOnly.value
     ? props.state.running
-      ? '显示器切换已启用'
-      : '等待启用显示器切换'
+      ? t('显示器切换已启用')
+      : t('等待启用显示器切换')
     : props.state.engine === 'error'
-      ? '引擎连接失败'
+      ? t('引擎连接失败')
       : ready.value
-        ? '共享运行中'
+        ? t('共享运行中')
         : props.state.connected
-          ? '键鼠引擎连接中'
+          ? t('键鼠引擎连接中')
           : props.state.running
-            ? '等待建立连接'
-            : '尚未开始共享',
+            ? t('等待建立连接')
+            : t('尚未开始共享'),
 )
 const rttTone = computed(() => {
   const ms = props.state.controlRttMs
@@ -115,13 +118,13 @@ const clipboardProgress = computed(() => {
   <section class="workspace-card" aria-labelledby="workspace-title">
     <div class="workspace-caption">
       <h2 id="workspace-title" class="subtle-label">
-        <i class="tiny-dot" :class="{ on: ready }"></i>共享工作空间
+        <i class="tiny-dot" :class="{ on: ready }"></i>{{ t('共享工作空间') }}
       </h2>
       <div class="caption-badges">
         <span
           v-if="!displayOnly && ready && state.controlRttMs != null && state.controlRttMs > 0"
           :class="['rtt-badge', rttTone]"
-          title="局域网控制链路延迟"
+          :title="t('局域网控制链路延迟')"
         >
           <i></i>{{ state.controlRttMs }} ms
         </span>
@@ -133,7 +136,7 @@ const clipboardProgress = computed(() => {
         type="button"
         :class="['computer-node', { active: localHasInput || localHasPicture, clickable: !disabled }]"
         :disabled="disabled"
-        :title="disabled ? state.config.deviceName : `点击切换到 ${localDisplayName}`"
+        :title="disabled ? state.config.deviceName : t('点击切换到 {name}', { name: localDisplayName })"
         @click="$emit('switch', 'local')"
       >
         <div :class="['computer-icon', 'local', { focused: localHasInput }]">
@@ -141,22 +144,26 @@ const clipboardProgress = computed(() => {
         </div>
         <strong :title="state.config.deviceName">{{ localDisplayName }}</strong
         ><small
-          >本机 ·
+          >{{ t('本机') }} ·
           {{
-            displayOnly ? '仅控制输入源' : state.config.role === 'host' ? '提供键鼠' : '接收键鼠'
+            displayOnly
+              ? t('仅控制输入源')
+              : state.config.role === 'host'
+                ? t('提供键鼠')
+                : t('接收键鼠')
           }}</small
         >
         <div class="node-badges">
-          <span v-if="localHasInput" class="state-chip input">键鼠</span>
-          <span v-if="localHasPicture" class="state-chip picture">画面</span>
-          <span class="input-badge"
-            >输入源
-            {{
-              state.config.displayMethod === 'signal'
-                ? '自动选源'
-                : (state.config.localInput ?? '待配置')
-            }}</span
-          >
+          <span v-if="localHasInput" class="state-chip input">{{ t('键鼠') }}</span>
+          <span v-if="localHasPicture" class="state-chip picture">{{ t('画面') }}</span>
+          <span class="input-badge">{{
+            t('输入源 {value}', {
+              value:
+                state.config.displayMethod === 'signal'
+                  ? t('自动选源')
+                  : (state.config.localInput ?? t('待配置')),
+            })
+          }}</span>
         </div>
       </button>
       <div class="connection-line" aria-hidden="true">
@@ -177,7 +184,7 @@ const clipboardProgress = computed(() => {
         </div>
         <div class="display-stand"></div>
         <div class="display-foot"></div>
-        <span class="display-caption">同一块显示器 · 画面以实际显示为准</span>
+        <span class="display-caption">{{ t('同一块显示器 · 画面以实际显示为准') }}</span>
       </div>
       <div class="connection-line" aria-hidden="true">
         <span></span><AppIcon name="switch" :size="18" /><span></span>
@@ -189,9 +196,9 @@ const clipboardProgress = computed(() => {
         :title="
           disabled
             ? displayOnly
-              ? '另一输入设备'
-              : state.peer?.name || '另一台电脑'
-            : `点击切换到 ${peerDisplayName}`
+              ? t('另一输入设备')
+              : state.peer?.name || t('另一台电脑')
+            : t('点击切换到 {name}', { name: peerDisplayName })
         "
         @click="$emit('switch', 'peer')"
       >
@@ -201,26 +208,27 @@ const clipboardProgress = computed(() => {
             :class="{ on: state.connected }"
           ></span>
         </div>
-        <strong :title="displayOnly ? '另一输入设备' : state.peer?.name || '另一台电脑'">{{
+        <strong :title="displayOnly ? t('另一输入设备') : state.peer?.name || t('另一台电脑')">{{
           peerDisplayName
         }}</strong
         ><small
-          >{{ displayOnly ? '无需运行对端应用' : state.connected ? '已连接' : '等待连接'
+          >{{
+            displayOnly ? t('无需运行对端应用') : state.connected ? t('已连接') : t('等待连接')
           }}<template v-if="!displayOnly">
-            · {{ state.config.role === 'host' ? '接收键鼠' : '提供键鼠' }}</template
+            · {{ state.config.role === 'host' ? t('接收键鼠') : t('提供键鼠') }}</template
           ></small
         >
         <div class="node-badges">
-          <span v-if="peerHasInput" class="state-chip input">键鼠</span>
-          <span v-if="peerHasPicture" class="state-chip picture">画面</span>
-          <span class="input-badge"
-            >输入源
-            {{
-              state.config.displayMethod === 'signal'
-                ? '自动选源'
-                : (state.config.peerInput ?? '待配置')
-            }}</span
-          >
+          <span v-if="peerHasInput" class="state-chip input">{{ t('键鼠') }}</span>
+          <span v-if="peerHasPicture" class="state-chip picture">{{ t('画面') }}</span>
+          <span class="input-badge">{{
+            t('输入源 {value}', {
+              value:
+                state.config.displayMethod === 'signal'
+                  ? t('自动选源')
+                  : (state.config.peerInput ?? t('待配置')),
+            })
+          }}</span>
         </div>
       </button>
     </div>
@@ -238,11 +246,11 @@ const clipboardProgress = computed(() => {
             state.peer.lockControl
           "
           class="button secondary compact"
-          :title="'锁定 ' + peerDisplayName"
+          :title="t('锁定 {name}', { name: peerDisplayName })"
           :disabled="!ready || busy"
           @click="$emit('lockPeer')"
         >
-          <span class="button-label">锁定 {{ peerDisplayName }}</span></button
+          <span class="button-label">{{ t('锁定 {name}', { name: peerDisplayName }) }}</span></button
         ><button
           class="button secondary compact"
           :title="localActionLabel"
@@ -278,17 +286,17 @@ const clipboardProgress = computed(() => {
     <div class="workspace-note">
       <span>{{
         displayOnly
-          ? '所有指令从本机发送，若切走后无法切回，请使用显示器实体按键恢复。'
+          ? t('所有指令从本机发送，若切走后无法切回，请使用显示器实体按键恢复。')
           : !ready
-            ? '控制连接与键鼠引擎就绪后可切换，请先完成配对并开始共享。'
+            ? t('控制连接与键鼠引擎就绪后可切换，请先完成配对并开始共享。')
             : videoMode === 'manual'
-              ? '边缘只转移键鼠，画面由快捷键或按钮切换'
+              ? t('边缘只转移键鼠，画面由快捷键或按钮切换')
               : videoMode === 'keep'
-                ? '按独立屏幕配置转移键鼠'
-                : '已启用鼠标跨屏时跟随切换画面'
+                ? t('按独立屏幕配置转移键鼠')
+                : t('已启用鼠标跨屏时跟随切换画面')
       }}</span
       ><button class="text-button" @click="$emit('navigate', 'display')">
-        检查显示器配置<AppIcon name="chevron" :size="14" />
+        {{ t('检查显示器配置') }}<AppIcon name="chevron" :size="14" />
       </button>
     </div>
   </section>

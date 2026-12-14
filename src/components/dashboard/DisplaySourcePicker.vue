@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import type { Action, Snapshot } from '../../shared/types'
+import { t } from '../../i18n'
 
 const props = defineProps<{ state: Snapshot; busy: boolean }>()
 defineEmits<{ action: [action: Action] }>()
@@ -37,30 +38,30 @@ watch(
 <template>
   <div v-if="visible" class="display-source-picker" :class="{ pending: unknown || checking }">
     <template v-if="checking">
-      <span role="status">正在读取共用显示器当前输入源…</span>
+      <span role="status">{{ t('正在读取共用显示器当前输入源…') }}</span>
     </template>
     <template v-else-if="unknown || expanded">
       <div class="source-explanation">
-        <strong>共用显示器现在显示哪台电脑？</strong>
+        <strong>{{ t('共用显示器现在显示哪台电脑？') }}</strong>
         <p v-if="reason">{{ reason }}</p>
-        <p>按实际画面选择；仅更新来源记录，不切屏、不转移键鼠。</p>
+        <p>{{ t('按实际画面选择；仅更新来源记录，不切屏、不转移键鼠。') }}</p>
       </div>
       <div class="source-actions">
         <button
           class="button secondary compact"
-          :title="'当前显示本机：' + state.config.deviceName"
+          :title="t('当前显示本机：{name}', { name: state.config.deviceName })"
           :disabled="disabled"
           @click="$emit('action', { type: 'confirmDisplaySource', target: 'local' })"
         >
-          <span class="button-label">本机：{{ state.config.deviceName }}</span>
+          <span class="button-label">{{ t('本机：{name}', { name: state.config.deviceName }) }}</span>
         </button>
         <button
           class="button secondary compact"
-          :title="'当前显示另一台：' + state.peer!.name"
+          :title="t('当前显示另一台：{name}', { name: state.peer!.name })"
           :disabled="disabled"
           @click="$emit('action', { type: 'confirmDisplaySource', target: 'peer' })"
         >
-          <span class="button-label">另一台：{{ state.peer!.name }}</span>
+          <span class="button-label">{{ t('另一台：{name}', { name: state.peer!.name }) }}</span>
         </button>
         <button
           v-if="state.config.displayMethod === 'ddc'"
@@ -68,13 +69,13 @@ watch(
           :disabled="disabled"
           @click="$emit('action', { type: 'detectDisplaySource' })"
         >
-          重新检测
+          {{ t('重新检测') }}
         </button>
-        <button v-if="!unknown" class="text-button" @click="expanded = false">取消</button>
+        <button v-if="!unknown" class="text-button" @click="expanded = false">{{ t('取消') }}</button>
       </div>
     </template>
     <template v-else>
-      <span>画面与记录不一致时，可重新确认。</span>
+      <span>{{ t('画面与记录不一致时，可重新确认。') }}</span>
       <div class="source-actions">
         <button
           v-if="state.config.displayMethod === 'ddc'"
@@ -82,10 +83,10 @@ watch(
           :disabled="disabled"
           @click="$emit('action', { type: 'detectDisplaySource' })"
         >
-          重新检测
+          {{ t('重新检测') }}
         </button>
         <button class="text-button" :disabled="disabled" @click="expanded = true">
-          确认当前画面
+          {{ t('确认当前画面') }}
         </button>
       </div>
     </template>

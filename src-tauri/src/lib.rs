@@ -5,6 +5,7 @@ pub mod discovery;
 pub mod engine;
 #[cfg(target_os = "macos")]
 pub mod engine_guard;
+pub mod i18n;
 pub mod model;
 pub mod output_guard;
 pub mod platform;

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { actionLabels, type ActionFailure } from '../shared/workspace'
 import { errorGuidance } from '../shared/error-guidance'
+import { t } from '../i18n'
 import type { Action } from '../shared/types'
 const props = defineProps<{
   failure: ActionFailure
@@ -23,11 +24,11 @@ defineEmits<{
 const stage = computed(() =>
   props.displayOnly
     ? props.failure.action === 'start'
-      ? '启用显示器切换'
+      ? t('启用显示器切换')
       : props.failure.action === 'switch'
-        ? '切换显示器输入'
-        : actionLabels[props.failure.action] || '运行显示器切换'
-    : actionLabels[props.failure.action] || '运行共享功能',
+        ? t('切换显示器输入')
+        : t(actionLabels[props.failure.action] || '运行显示器切换')
+    : t(actionLabels[props.failure.action] || '运行共享功能'),
 )
 const guidance = computed(() => errorGuidance(props.failure))
 const destination = computed(() =>
@@ -42,11 +43,11 @@ const destination = computed(() =>
       <section class="runtime-error" aria-labelledby="error-title" role="alert">
         <AppIcon name="alert" :size="21" />
         <div class="error-body">
-          <h2 id="error-title">{{ stage }}遇到问题</h2>
+          <h2 id="error-title">{{ t('{stage}遇到问题', { stage }) }}</h2>
           <p class="error-reason copyable-text">{{ guidance.summary }}</p>
           <p>{{ guidance.advice }}</p>
           <details>
-            <summary>查看错误详情</summary>
+            <summary>{{ t('查看错误详情') }}</summary>
             <pre class="copyable-text">{{ failure.message }}</pre>
           </details>
           <div class="button-group">
@@ -56,7 +57,7 @@ const destination = computed(() =>
               :disabled="busy || preview"
               @click="$emit('action', failure.retry)"
             >
-              重试此操作
+              {{ t('重试此操作') }}
             </button>
             <button
               v-if="restoreToken && failure.action !== 'restoreOutput'"
@@ -64,18 +65,18 @@ const destination = computed(() =>
               :disabled="busy || preview"
               @click="$emit('action', { type: 'restoreOutput', token: restoreToken })"
             >
-              恢复输出
+              {{ t('恢复输出') }}
             </button>
             <button
               class="button secondary compact"
               :disabled="busy || preview"
               @click="$emit('export')"
             >
-              导出诊断日志</button
+              {{ t('导出诊断日志') }}</button
             ><button class="text-button" @click="$emit('navigate', destination)">
               {{
                 displayOnly && guidance.destination === 'pairing'
-                  ? '检查显示器配置'
+                  ? t('检查显示器配置')
                   : guidance.label
               }}</button
             ><button
@@ -85,16 +86,20 @@ const destination = computed(() =>
               @click="$emit('stop')"
             >
               {{
-                emergencyBusy ? '正在恢复…' : displayOnly ? '停用显示器切换' : '停止共享并恢复输出'
+                emergencyBusy
+                  ? t('正在恢复…')
+                  : displayOnly
+                    ? t('停用显示器切换')
+                    : t('停止共享并恢复输出')
               }}</button
             ><button class="text-button" @click="$emit('navigate', 'activity')">
-              查看活动记录
+              {{ t('查看活动记录') }}
             </button>
           </div>
         </div>
         <button
           class="icon-button dismiss-error"
-          aria-label="关闭错误提示"
+          :aria-label="t('关闭错误提示')"
           @click="$emit('dismiss')"
         >
           <AppIcon name="close" :size="18" />

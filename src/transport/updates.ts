@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t } from '../i18n'
 
 export const latestReleaseApi =
   'https://api.github.com/repos/Fantasy1316/deskflow-ddc/releases/latest'
@@ -24,14 +25,14 @@ function parseVersion(value: string) {
     /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*))?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/.exec(
       value,
     )
-  if (!match) throw new Error('无法识别版本号')
+  if (!match) throw new Error(t('无法识别版本号'))
   const core = match.slice(1, 4).map(Number)
   const prerelease = match[4]?.split('.') ?? []
   if (
     core.some((part) => !Number.isSafeInteger(part)) ||
     prerelease.some((part) => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))
   )
-    throw new Error('无法识别版本号')
+    throw new Error(t('无法识别版本号'))
   return { core, prerelease }
 }
 
@@ -67,7 +68,7 @@ export async function checkForUpdates(
   signal?: AbortSignal,
 ): Promise<UpdateResult> {
   parseVersion(currentVersion)
-  if (signal?.aborted) throw new DOMException('已取消检查', 'AbortError')
+  if (signal?.aborted) throw new DOMException(t('已取消检查'), 'AbortError')
   const controller = new AbortController()
   const cancel = () => controller.abort()
   signal?.addEventListener('abort', cancel, { once: true })
@@ -86,25 +87,27 @@ export async function checkForUpdates(
       signal: controller.signal,
     })
     if (response.status === 403 || response.status === 429)
-      throw new UpdateCheckError('GitHub 暂时限制了查询，请稍后重试，或直接查看版本页面。')
+      throw new UpdateCheckError(t('GitHub 暂时限制了查询，请稍后重试，或直接查看版本页面。'))
     if (response.status === 404)
-      throw new UpdateCheckError('暂未找到公开的正式版本，请前往版本页面查看。')
+      throw new UpdateCheckError(t('暂未找到公开的正式版本，请前往版本页面查看。'))
     if (!response.ok)
-      throw new UpdateCheckError(`查询失败（HTTP ${response.status}），请稍后重试。`)
+      throw new UpdateCheckError(
+        t('查询失败（HTTP {status}），请稍后重试。', { status: response.status }),
+      )
     const payload: unknown = await response.json().catch(() => {
-      throw new UpdateCheckError('版本信息格式异常，请前往版本页面查看。')
+      throw new UpdateCheckError(t('版本信息格式异常，请前往版本页面查看。'))
     })
-    if (controller.signal.aborted) throw new DOMException('已取消检查', 'AbortError')
+    if (controller.signal.aborted) throw new DOMException(t('已取消检查'), 'AbortError')
     const parsed = releaseSchema.safeParse(payload)
     if (!parsed.success)
-      throw new UpdateCheckError('未获取到有效的正式版本信息，请前往版本页面查看。')
+      throw new UpdateCheckError(t('未获取到有效的正式版本信息，请前往版本页面查看。'))
     const release = parsed.data
     let comparison: number
     try {
-      if (parseVersion(release.tag_name).prerelease.length) throw new Error('不是正式版本')
+      if (parseVersion(release.tag_name).prerelease.length) throw new Error(t('不是正式版本'))
       comparison = compareVersions(release.tag_name, currentVersion)
     } catch {
-      throw new UpdateCheckError('无法识别最新正式版本，请前往版本页面查看。')
+      throw new UpdateCheckError(t('无法识别最新正式版本，请前往版本页面查看。'))
     }
     const date = release.published_at ? Date.parse(release.published_at) : NaN
     return {
@@ -114,10 +117,10 @@ export async function checkForUpdates(
       publishedAt: Number.isNaN(date) ? null : new Date(date).toISOString(),
     }
   } catch (error) {
-    if (signal?.aborted) throw new DOMException('已取消检查', 'AbortError')
-    if (timedOut) throw new UpdateCheckError('检查更新超时，请检查网络后重试。')
+    if (signal?.aborted) throw new DOMException(t('已取消检查'), 'AbortError')
+    if (timedOut) throw new UpdateCheckError(t('检查更新超时，请检查网络后重试。'))
     if (error instanceof UpdateCheckError) throw error
-    throw new UpdateCheckError('无法连接 GitHub，请检查网络后重试，或直接查看版本页面。')
+    throw new UpdateCheckError(t('无法连接 GitHub，请检查网络后重试，或直接查看版本页面。'))
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)

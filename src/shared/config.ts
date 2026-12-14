@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Config } from './types.js'
+import { t } from '../i18n/index.js'
 
 // Migrate the earlier Mac-only setting without changing its direction or behavior.
 export const configSchema = z.preprocess(
@@ -69,12 +70,12 @@ export const configSchema = z.preprocess(
       if (c.displayMethod === 'signal' && (c.mode !== 'sharing' || c.crossScreenVideo !== 'manual'))
         ctx.addIssue({
           code: 'custom',
-          message: '自动选源兜底需要联网共享，画面仅由快捷键或按钮切换',
+          message: t('自动选源兜底需要联网共享，画面仅由快捷键或按钮切换'),
         })
       if (c.controlPort === c.deskflowPort)
-        ctx.addIssue({ code: 'custom', message: '控制端口和键鼠端口必须不同' })
+        ctx.addIssue({ code: 'custom', message: t('控制端口和键鼠端口必须不同') })
       if (c.displayMethod === 'ddc' && c.localInput !== null && c.localInput === c.peerInput)
-        ctx.addIssue({ code: 'custom', message: '两台电脑的输入源数值必须不同' })
+        ctx.addIssue({ code: 'custom', message: t('两台电脑的输入源数值必须不同') })
     }),
 )
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DiscoveredDevice } from '../shared/types'
+import { t } from '../i18n'
 defineProps<{ devices: DiscoveredDevice[]; searching: boolean; disabled: boolean }>()
 const emit = defineEmits<{ refresh: []; select: [device: DiscoveredDevice] }>()
 </script>
@@ -7,8 +8,8 @@ const emit = defineEmits<{ refresh: []; select: [device: DiscoveredDevice] }>()
   <div class="discovery-box">
     <div class="setting-row">
       <div>
-        <strong>附近的键鼠提供端</strong>
-        <p>提供端开始等待连接后可被发现，选择后仍需配对码认证。</p>
+        <strong>{{ t('附近的键鼠提供端') }}</strong>
+        <p>{{ t('提供端开始等待连接后可被发现，选择后仍需配对码认证。') }}</p>
       </div>
       <button
         type="button"
@@ -16,7 +17,7 @@ const emit = defineEmits<{ refresh: []; select: [device: DiscoveredDevice] }>()
         :disabled="disabled || searching"
         @click="emit('refresh')"
       >
-        {{ searching ? '正在查找…' : '查找设备' }}
+        {{ searching ? t('正在查找…') : t('查找设备') }}
       </button>
     </div>
     <button
@@ -33,10 +34,10 @@ const emit = defineEmits<{ refresh: []; select: [device: DiscoveredDevice] }>()
           >{{ device.hostname }} · {{ device.addresses.join(' / ') }}</small
         ></span
       >
-      <span>选择</span>
+      <span>{{ t('选择') }}</span>
     </button>
     <p v-if="!searching && !devices.length" class="hint">
-      未发现设备时，可手动填写主机名和备用 IP。跨子网或禁用组播的网络可能无法发现。
+      {{ t('未发现设备时，可手动填写主机名和备用 IP。跨子网或禁用组播的网络可能无法发现。') }}
     </p>
   </div>
 </template>

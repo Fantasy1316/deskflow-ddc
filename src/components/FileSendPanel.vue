@@ -6,6 +6,7 @@ import appIcon from '../assets/app-icon.png'
 import { useFileSendPanel } from '../composables/useFileSendPanel'
 import { useFileDrop } from '../composables/useFileDrop'
 import { usePanelSize } from '../composables/usePanelSize'
+import { t } from '../i18n'
 
 const { state, disabled, pending, error, choose, close, showMain, retry, resize } =
   useFileSendPanel()
@@ -26,10 +27,10 @@ const message = computed(
     dropError.value ||
     state.value.disabledReason ||
     (busy.value && state.value.scannedEntries !== null
-      ? `正在整理，已发现 ${state.value.scannedEntries} 项文件与目录`
+      ? t('正在整理，已发现 {count} 项文件与目录', { count: state.value.scannedEntries })
       : '') ||
     state.value.message ||
-    (state.value.activity ? '' : '松手即发送，关闭面板后传输仍会继续'),
+    (state.value.activity ? '' : t('松手即发送，关闭面板后传输仍会继续')),
 )
 const failed = computed(() => !!error.value || !!dropError.value || state.value.error)
 const macos =
@@ -42,23 +43,28 @@ const macos =
     ref="panel"
     class="mini-send"
     :class="{ macos, dragging }"
-    aria-label="迷你文件发送面板"
+    :aria-label="t('迷你文件发送面板')"
     @keydown.esc="close"
   >
     <header class="mini-header">
       <div class="mini-brand">
         <img :src="appIcon" alt="" width="23" height="23" /><span>Deskflow DDC</span>
       </div>
-      <button class="mini-close" title="关闭发送面板" aria-label="关闭发送面板" @click="close">
+      <button
+        class="mini-close"
+        :title="t('关闭发送面板')"
+        :aria-label="t('关闭发送面板')"
+        @click="close"
+      >
         <AppIcon name="close" :size="17" />
       </button>
     </header>
     <div class="mini-target">
-      <h1>发送文件</h1>
-      <span class="mini-peer" :title="state.peerName || '尚未连接设备'"
+      <h1>{{ t('发送文件') }}</h1>
+      <span class="mini-peer" :title="state.peerName || t('尚未连接设备')"
         ><span class="mini-dot" :class="{ ready: !state.disabledReason }" /><span
           class="mini-peer-name"
-          >{{ state.peerName ? `发送至 ${state.peerName}` : '尚未连接设备' }}</span
+          >{{ state.peerName ? t('发送至 {name}', { name: state.peerName }) : t('尚未连接设备') }}</span
         ></span
       >
     </div>
@@ -70,12 +76,16 @@ const macos =
       @click="choose()"
     >
       <span class="mini-upload"><AppIcon :name="busy ? 'clock' : 'upload'" :size="27" /></span>
-      <strong>{{ busy ? '正在准备文件…' : dragging ? '松开即可发送' : '将文件拖到这里' }}</strong>
-      <small>{{ busy ? '可关闭面板，任务会在后台继续' : '或点击选择文件' }}</small>
+      <strong>{{
+        busy ? t('正在准备文件…') : dragging ? t('松开即可发送') : t('将文件拖到这里')
+      }}</strong>
+      <small>{{ busy ? t('可关闭面板，任务会在后台继续') : t('或点击选择文件') }}</small>
     </button>
     <div class="mini-details">
-      <span>支持文件、文件夹与多选</span>
-      <button class="text-button" :disabled="disabled" @click="choose(true)">选择文件夹</button>
+      <span>{{ t('支持文件、文件夹与多选') }}</span>
+      <button class="text-button" :disabled="disabled" @click="choose(true)">
+        {{ t('选择文件夹') }}
+      </button>
     </div>
     <FileSendStatus
       :activity="busy ? null : state.activity"
@@ -86,9 +96,9 @@ const macos =
       @show-transfers="showMain"
     />
     <footer class="mini-footer">
-      <span><AppIcon name="shield" :size="12" /> 局域网加密传输</span>
+      <span><AppIcon name="shield" :size="12" /> {{ t('局域网加密传输') }}</span>
       <button class="text-button" @click="showMain">
-        {{ state.activity ? '查看传输' : '打开主界面' }}<AppIcon name="chevron" :size="13" />
+        {{ state.activity ? t('查看传输') : t('打开主界面') }}<AppIcon name="chevron" :size="13" />
       </button>
     </footer>
   </section>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { deviceName } from '../shared/workspace'
 import { stageLabels, progressSteps } from '../shared/switch-progress'
+import { t } from '../i18n'
 import type { Action, Snapshot } from '../shared/types'
 const props = defineProps<{ state: Snapshot; busy: boolean; emergencyBusy?: boolean }>()
 defineEmits<{ action: [action: Action] }>()
@@ -25,17 +26,19 @@ const failed = computed(() => !!completed.value && props.state.displayStatus ===
 <template>
   <section v-if="stage" class="panel switch-progress" role="status" aria-live="polite">
     <div class="progress-heading">
-      <strong>{{ recovering ? '正在停止共享并恢复输出…' : stageLabels[stage] + '…' }}</strong>
+      <strong>{{
+        recovering ? t('正在停止共享并恢复输出…') : t('{stage}…', { stage: t(stageLabels[stage]) })
+      }}</strong>
       <button
         v-if="state.running || state.switching || recovering"
         class="text-button"
         :disabled="recovering"
         @click="$emit('action', { type: 'emergencyStop' })"
       >
-        {{ recovering ? '正在恢复…' : '停止共享并恢复输出' }}
+        {{ recovering ? t('正在恢复…') : t('停止共享并恢复输出') }}
       </button>
     </div>
-    <ol v-if="!recovering" class="switch-steps" aria-label="切换进度">
+    <ol v-if="!recovering" class="switch-steps" :aria-label="t('切换进度')">
       <li
         v-for="(step, index) in steps"
         :key="step"
@@ -43,10 +46,12 @@ const failed = computed(() => !!completed.value && props.state.displayStatus ===
         :aria-current="step === stage ? 'step' : undefined"
       >
         <span>{{ index < steps.indexOf(stage) ? '✓' : index + 1 }}</span
-        >{{ stageLabels[step] }}
+        >{{ t(stageLabels[step]) }}
       </li>
     </ol>
-    <p v-else class="hint">正在停止共享并恢复输出，请稍候；当前系统显示操作结束后会继续恢复。</p>
+    <p v-else class="hint">
+      {{ t('正在停止共享并恢复输出，请稍候；当前系统显示操作结束后会继续恢复。') }}
+    </p>
   </section>
   <section
     v-else-if="state.localOutputRecoveryPending"
@@ -54,17 +59,21 @@ const failed = computed(() => !!completed.value && props.state.displayStatus ===
     role="status"
     aria-live="polite"
   >
-    <h2>本机显示输出尚未恢复</h2>
+    <h2>{{ t('本机显示输出尚未恢复') }}</h2>
     <p>
-      {{ state.running ? '将停止共享并重试恢复本机输出。' : '共享已停止，仍可重试恢复本机输出。' }}
-      无需连接另一台电脑；若画面仍未显示，请使用显示器实体按键检查输入。
+      {{
+        state.running
+          ? t('将停止共享并重试恢复本机输出。')
+          : t('共享已停止，仍可重试恢复本机输出。')
+      }}
+      {{ t('无需连接另一台电脑；若画面仍未显示，请使用显示器实体按键检查输入。') }}
     </p>
     <button
       class="text-button"
       :disabled="busy || state.switching || recovering"
       @click="$emit('action', { type: 'stop' })"
     >
-      恢复本机显示输出
+      {{ t('恢复本机显示输出') }}
     </button>
   </section>
   <section
@@ -73,14 +82,14 @@ const failed = computed(() => !!completed.value && props.state.displayStatus ===
     role="status"
   >
     <template v-if="failed">
-      <h2>输出恢复尚未完成</h2>
-      <p>部分输出未能恢复，请重试恢复输出，或使用显示器实体按键检查画面。</p>
+      <h2>{{ t('输出恢复尚未完成') }}</h2>
+      <p>{{ t('部分输出未能恢复，请重试恢复输出，或使用显示器实体按键检查画面。') }}</p>
     </template>
     <div class="recovery-row">
       <span v-if="!failed" class="completion-label">
         <AppIcon name="tick" :size="16" />
         <span class="completion-text" :title="deviceName(state, completed.target)">
-          最近切换至 {{ deviceName(state, completed.target) }}
+          {{ t('最近切换至 {name}', { name: deviceName(state, completed.target) }) }}
         </span>
       </span>
       <div class="recovery-actions">
@@ -89,21 +98,25 @@ const failed = computed(() => !!completed.value && props.state.displayStatus ===
           :disabled="disabled"
           @click="$emit('action', { type: 'switch', target })"
         >
-          重试切换
+          {{ t('重试切换') }}
         </button>
         <button
           class="text-button"
           :disabled="busy || state.switching || !state.connected"
           @click="$emit('action', { type: 'restoreOutput', token: completed.token })"
         >
-          恢复输出
+          {{ t('恢复输出') }}
         </button>
       </div>
     </div>
     <details v-if="!failed" class="completion-details">
-      <summary>说明</summary>
+      <summary>{{ t('说明') }}</summary>
       <p>
-        输出与键鼠切换流程已完成，无需手动确认。软件无法直接读取实际输入源；若画面未显示，可重试或恢复输出。
+        {{
+          t(
+            '输出与键鼠切换流程已完成，无需手动确认。软件无法直接读取实际输入源；若画面未显示，可重试或恢复输出。',
+          )
+        }}
       </p>
     </details>
   </section>

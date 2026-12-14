@@ -1,26 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Snapshot, OperationMode } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
 import AppIcon from './AppIcon.vue'
+import { t } from '../i18n'
 defineProps<{ state: Snapshot; busy: boolean; execute: ActionRunner }>()
-const modes: { id: OperationMode; title: string; description: string; icon: 'link' | 'monitor' }[] =
-  [
-    {
-      id: 'sharing',
-      title: '完整共享',
-      description: '局域网连接，同步键鼠、剪贴板与文件',
-      icon: 'link',
-    },
-    {
-      id: 'display-only',
-      title: '仅切换显示器',
-      description: '无需局域网或配对，仅发送输入源指令',
-      icon: 'monitor',
-    },
-  ]
+const modes = computed<
+  { id: OperationMode; title: string; description: string; icon: 'link' | 'monitor' }[]
+>(() => [
+  {
+    id: 'sharing',
+    title: t('完整共享'),
+    description: t('局域网连接，同步键鼠、剪贴板与文件'),
+    icon: 'link',
+  },
+  {
+    id: 'display-only',
+    title: t('仅切换显示器'),
+    description: t('无需局域网或配对，仅发送输入源指令'),
+    icon: 'monitor',
+  },
+])
 </script>
 <template>
-  <section class="mode-picker" aria-label="运行模式">
+  <section class="mode-picker" :aria-label="t('运行模式')">
     <div class="mode-options">
       <button
         v-for="mode in modes"
@@ -49,8 +52,8 @@ const modes: { id: OperationMode; title: string; description: string; icon: 'lin
     <p v-if="state.running" class="hint">
       {{
         state.config.mode === 'display-only'
-          ? '停用显示器切换后可更换模式。'
-          : '停止共享后可更换模式。'
+          ? t('停用显示器切换后可更换模式。')
+          : t('停止共享后可更换模式。')
       }}
     </p>
   </section>

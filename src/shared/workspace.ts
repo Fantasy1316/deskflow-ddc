@@ -1,10 +1,11 @@
 import type { Action, Config, Snapshot } from './types'
+import { t } from '../i18n'
 
 export function platformLabel(platform: string): string {
   return (
     ({ darwin: 'macOS', win32: 'Windows', linux: 'Ubuntu / Linux' } as Record<string, string>)[
       platform
-    ] ?? '浏览器预览'
+    ] ?? t('浏览器预览')
   )
 }
 
@@ -39,36 +40,41 @@ export function shortDeviceName(name: string | null | undefined): string {
   return name.replace(/\.local$/i, '')
 }
 export function deviceName(state: Snapshot, id: string | null | undefined): string {
-  if (!id) return '未知设备'
+  if (!id) return t('未知设备')
   if (id === state.deviceId) return shortDeviceName(state.config.deviceName)
   if (id === state.peer?.id) return shortDeviceName(state.peer.name)
-  return '另一台电脑（当前离线）'
+  return t('另一台电脑（当前离线）')
 }
 export function pictureCommandLabel(state: Snapshot): string {
   const source = state.displaySource
-  if (source?.kind === 'checking') return '正在识别当前输入源…'
+  if (source?.kind === 'checking') return t('正在识别当前输入源…')
   if (
     state.displayStatus === 'commanded' &&
     (source?.kind === 'ddc' || source?.kind === 'manual') &&
     source.device === state.displayDeviceId
   )
-    return `当前来源：${deviceName(state, source.device)}（${source.kind === 'ddc' ? 'DDC 读取' : '用户确认'}）`
-  if (source?.kind === 'unknown') return '请选择当前画面来源'
+    return t('当前来源：{device}（{method}）', {
+      device: deviceName(state, source.device),
+      method: source.kind === 'ddc' ? t('DDC 读取') : t('用户确认'),
+    })
+  if (source?.kind === 'unknown') return t('请选择当前画面来源')
   if (
     state.config.displayMethod === 'signal' &&
     state.displayDeviceId &&
     state.displayStatus === 'commanded'
   )
-    return `最近切换至 ${deviceName(state, state.displayDeviceId)}`
-  if (state.displayStatus === 'uncertain') return '画面来源待确认'
+    return t('最近切换至 {device}', { device: deviceName(state, state.displayDeviceId) })
+  if (state.displayStatus === 'uncertain') return t('画面来源待确认')
   if (state.config.mode === 'display-only') {
-    if (state.displayStatus !== 'commanded' || !state.displayTarget) return '尚无已记录的画面指令'
+    if (state.displayStatus !== 'commanded' || !state.displayTarget)
+      return t('尚无已记录的画面指令')
     return state.displayTarget === 'local'
-      ? `最近指令切到 ${state.config.deviceName} 的输入`
-      : `最近指令切到另一输入（${state.config.peerInput}）`
+      ? t('最近指令切到 {device} 的输入', { device: state.config.deviceName })
+      : t('最近指令切到另一输入（{input}）', { input: state.config.peerInput ?? '' })
   }
-  if (state.displayStatus !== 'commanded' || !state.displayDeviceId) return '尚无已记录的画面指令'
-  return `最近指令切到 ${deviceName(state, state.displayDeviceId)}`
+  if (state.displayStatus !== 'commanded' || !state.displayDeviceId)
+    return t('尚无已记录的画面指令')
+  return t('最近指令切到 {device}', { device: deviceName(state, state.displayDeviceId) })
 }
 export function displayMappingValid(config: Config): boolean {
   if (config.displayMethod === 'signal')

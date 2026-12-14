@@ -16,6 +16,7 @@ import FileTransferPanel from './components/FileTransferPanel.vue'
 import AboutPanel from './components/AboutPanel.vue'
 import { useTransfers } from './composables/useTransfers'
 import { useBridge } from './composables/useBridge'
+import { isEnglish, t, toggleLocale } from './i18n'
 import { version } from '../package.json'
 const {
   state,
@@ -59,7 +60,7 @@ const nav = computed(() =>
     .filter((item) => !displayOnly.value || !['pairing', 'files'].includes(item.id))
     .map((item) => ({
       ...item,
-      label: displayOnly.value && item.id === 'sharing' ? '切换设置' : item.label,
+      label: t(displayOnly.value && item.id === 'sharing' ? '切换设置' : item.label),
     })),
 )
 watch(displayOnly, () => {
@@ -67,23 +68,25 @@ watch(displayOnly, () => {
 })
 const modeSummary = computed(() =>
   displayOnly.value
-    ? '仅切换显示器'
-    : `完整共享 · ${state.value.config.role === 'host' ? '提供键鼠' : '接收键鼠'}`,
+    ? t('仅切换显示器')
+    : t('完整共享 · {role}', {
+        role: state.value.config.role === 'host' ? t('提供键鼠') : t('接收键鼠'),
+      }),
 )
 const connectionLabel = computed(() =>
   displayOnly.value
     ? state.value.running
-      ? '显示器切换已启用'
-      : '仅切换显示器 · 未启用'
+      ? t('显示器切换已启用')
+      : t('仅切换显示器 · 未启用')
     : state.value.engine === 'error'
-      ? '引擎连接失败'
+      ? t('引擎连接失败')
       : state.value.engine === 'ready'
-        ? '共享已连接'
+        ? t('共享已连接')
         : state.value.connected
-          ? '引擎连接中'
+          ? t('引擎连接中')
           : state.value.running
-            ? '等待连接'
-            : '尚未连接',
+            ? t('等待连接')
+            : t('尚未连接'),
 )
 const on = computed(() =>
   displayOnly.value ? state.value.running : state.value.connected && state.value.engine === 'ready',
@@ -96,10 +99,10 @@ const on = computed(() =>
         <span class="brand-mark"
           ><img :src="appIcon" width="36" height="36" alt="Deskflow DDC"
         /></span>
-        <div><b>Deskflow DDC</b><small>一屏双机 · 自由切换</small></div>
+        <div><b>Deskflow DDC</b><small>{{ t('一屏双机 · 自由切换') }}</small></div>
       </div>
-      <span class="nav-caption">工作空间</span>
-      <nav class="nav-list" aria-label="主导航">
+      <span class="nav-caption">{{ t('工作空间') }}</span>
+      <nav class="nav-list" :aria-label="t('主导航')">
         <button
           v-for="item in nav"
           :key="item.id"
@@ -113,7 +116,7 @@ const on = computed(() =>
           ><span
             v-if="item.id === 'activity' && hasUnreadError"
             class="nav-alert"
-            title="有新的错误记录"
+            :title="t('有新的错误记录')"
           ></span>
           <span
             v-if="
@@ -130,11 +133,19 @@ const on = computed(() =>
             <strong :title="state.config.deviceName">{{
               shortDeviceName(state.config.deviceName)
             }}</strong
-            ><small>{{ platformLabel(state.platform) }} · 本机</small>
+            ><small>{{ platformLabel(state.platform) }} · {{ t('本机') }}</small>
           </div>
         </div>
         <div class="version">
-          <span>Deskflow DDC</span><span>v{{ version }}</span>
+          <span>v{{ version }}</span>
+          <button
+            type="button"
+            class="locale-toggle"
+            :title="t('切换界面语言')"
+            @click="toggleLocale"
+          >
+            {{ isEnglish ? '中文' : 'EN' }}
+          </button>
         </div>
       </div>
     </aside>
@@ -148,12 +159,12 @@ const on = computed(() =>
           <button
             v-if="state.running || state.switching || emergencyBusy"
             class="button secondary compact stop-sharing"
-            :title="displayOnly ? '停用显示器切换' : '停止共享并恢复输出'"
+            :title="displayOnly ? t('停用显示器切换') : t('停止共享并恢复输出')"
             :disabled="emergencyBusy"
             @click="act({ type: 'emergencyStop' })"
           >
             <AppIcon name="power" :size="16" />{{
-              emergencyBusy ? '正在恢复…' : displayOnly ? '停用切换' : '停止共享'
+              emergencyBusy ? t('正在恢复…') : displayOnly ? t('停用切换') : t('停止共享')
             }}
           </button>
           <RecoveryHelp
@@ -166,7 +177,7 @@ const on = computed(() =>
       </header>
       <div ref="pageScroll" class="page-scroll">
         <div v-if="state.preview" class="preview-strip">
-          <AppIcon name="monitor" :size="15" /> 浏览器预览 · 显示器、网络与键鼠操作需要打开桌面 App
+          <AppIcon name="monitor" :size="15" /> {{ t('浏览器预览 · 显示器、网络与键鼠操作需要打开桌面 App') }}
         </div>
         <main class="content">
           <OutputRecovery
@@ -190,7 +201,7 @@ const on = computed(() =>
             @stop="act({ type: 'emergencyStop' })"
             @navigate="page = $event"
           />
-          <div v-if="loading" class="empty-state">正在读取设备状态…</div>
+          <div v-if="loading" class="empty-state">{{ t('正在读取设备状态…') }}</div>
           <Dashboard
             v-else-if="page === 'dashboard'"
             :state="state"
@@ -259,16 +270,18 @@ const on = computed(() =>
           <span
             ><AppIcon name="shield" :size="14" />
             {{
-              displayOnly ? '本机 DDC 控制 · 无需网络连接' : '局域网直连 · 数据留在你的设备之间'
+              displayOnly
+                ? t('本机 DDC 控制 · 无需网络连接')
+                : t('局域网直连 · 数据留在你的设备之间')
             }}</span
-          ><span>一个工作空间，两台电脑</span>
+          ><span>{{ t('一个工作空间，两台电脑') }}</span>
         </footer>
       </div>
     </div>
     <div v-if="notice" :class="['toast', { error: noticeError }]" role="status">
       <AppIcon :name="noticeError ? 'alert' : 'check'" :size="20" />
       <span :class="{ 'copyable-text': noticeError }">{{ notice }}</span>
-      <button aria-label="关闭提示" @click="notice = ''">
+      <button :aria-label="t('关闭提示')" @click="notice = ''">
         <AppIcon name="close" :size="16" />
       </button>
     </div>

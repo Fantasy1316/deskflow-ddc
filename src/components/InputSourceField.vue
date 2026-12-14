@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { inputPresets } from '../shared/ddc'
 import type { InputProtocol } from '../shared/types'
+import { t } from '../i18n'
 const props = defineProps<{
   modelValue: number | null
   disabled: boolean
@@ -37,17 +38,17 @@ function update(event: Event) {
 </script>
 <template>
   <label class="field"
-    ><span>{{ name }}的接口</span
+    ><span>{{ t('{name}的接口', { name }) }}</span
     ><select :value="choice" :disabled="disabled" @change="choose">
-      <option value="" disabled>选择接口参考值或自定义</option>
+      <option value="" disabled>{{ t('选择接口参考值或自定义') }}</option>
       <option v-for="preset in presets" :key="preset.value" :value="String(preset.value)">
-        {{ preset.name }}（参考值 {{ preset.value }}）
+        {{ t('{name}（参考值 {value}）', { name: preset.name, value: preset.value }) }}
       </option>
-      <option value="custom">自定义数值</option>
+      <option value="custom">{{ t('自定义数值') }}</option>
     </select></label
   >
   <label v-if="choice === 'custom'" class="field"
-    ><span>{{ name }}的输入源数值</span
+    ><span>{{ t('{name}的输入源数值', { name }) }}</span
     ><input
       :value="modelValue ?? ''"
       type="number"
@@ -55,7 +56,7 @@ function update(event: Event) {
       max="65535"
       step="1"
       :disabled="disabled"
-      placeholder="以显示器实测为准"
+      :placeholder="t('以显示器实测为准')"
       @input="update"
   /></label>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { t } from '../i18n'
 import {
   formatBytes,
   transferActive,
@@ -26,25 +27,30 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
       <div class="task-title">
         <h2>{{ job.label }}</h2>
         <p>
-          {{ job.direction === 'send' ? '发送至' : '来自' }} {{ job.peerName }} ·
-          {{ job.entries }} 项 · {{ formatBytes(job.totalBytes) }}
+          {{ job.direction === 'send' ? t('发送至') : t('来自') }} {{ job.peerName }} ·
+          {{ t('{count} 项', { count: job.entries }) }} · {{ formatBytes(job.totalBytes) }}
         </p>
       </div>
       <span :class="['badge', job.status === 'complete' ? 'success' : 'neutral']">{{
-        transferLabels[job.status]
+        t(transferLabels[job.status])
       }}</span>
     </div>
     <template v-if="!['pending', 'cancelled'].includes(job.status)">
-      <progress :value="progress" max="100" aria-label="文件传输进度"></progress>
+      <progress :value="progress" max="100" :aria-label="t('文件传输进度')"></progress>
       <div class="task-progress">
-        <span
-          >已处理 {{ formatBytes(job.completedBytes) }} / {{ formatBytes(job.totalBytes) }}</span
-        >
+        <span>{{
+          t('已处理 {completed} / {total}', {
+            completed: formatBytes(job.completedBytes),
+            total: formatBytes(job.totalBytes),
+          })
+        }}</span>
         <span>{{ speed > 0 ? `${formatBytes(Math.round(speed))}/s · ` : '' }}{{ progress }}%</span>
       </div>
     </template>
     <p v-if="job.currentFile && active" class="file-path copyable-text">{{ job.currentFile }}</p>
-    <p v-if="job.destination" class="file-path copyable-text">保存位置：{{ job.destination }}</p>
+    <p v-if="job.destination" class="file-path copyable-text">
+      {{ t('保存位置：{destination}', { destination: job.destination }) }}
+    </p>
     <p v-if="job.error" class="task-error copyable-text" role="status">{{ job.error }}</p>
     <div
       v-if="job.status === 'conflict' && job.conflict"
@@ -53,38 +59,42 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
       :aria-labelledby="`conflict-${job.id}`"
     >
       <h3 :id="`conflict-${job.id}`">
-        目标位置已有同名{{ job.conflict.existingDirectory ? '目录' : '文件' }}
+        {{
+          job.conflict.existingDirectory
+            ? t('目标位置已有同名目录')
+            : t('目标位置已有同名文件')
+        }}
       </h3>
       <p class="copyable-text">{{ job.conflict.name }}</p>
       <p>
         {{
           job.conflict.existingDirectory
-            ? '替换将移除原目录及其全部内容，使用收到的项目替代，不会合并目录。'
-            : '替换将使用收到的项目覆盖原文件。'
-        }}保留两者会为收到的项目添加编号。
+            ? t('替换将移除原目录及其全部内容，使用收到的项目替代，不会合并目录。')
+            : t('替换将使用收到的项目覆盖原文件。')
+        }}{{ t('保留两者会为收到的项目添加编号。') }}
       </p>
-      <p>停止操作将保留传输缓存，原有文件和目录不变。</p>
+      <p>{{ t('停止操作将保留传输缓存，原有文件和目录不变。') }}</p>
       <div class="task-actions">
         <button
           class="button secondary compact"
           :disabled="busy"
           @click="$emit('action', conflictAction('replace'))"
         >
-          替换
+          {{ t('替换') }}
         </button>
         <button
           class="button primary compact"
           :disabled="busy"
           @click="$emit('action', conflictAction('keepBoth'))"
         >
-          保留两者
+          {{ t('保留两者') }}
         </button>
         <button
           class="text-button"
           :disabled="busy"
           @click="$emit('action', conflictAction('stop'))"
         >
-          停止操作
+          {{ t('停止操作') }}
         </button>
       </div>
     </div>
@@ -95,7 +105,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy"
         @click="$emit('action', { type: 'accept', id: job.id })"
       >
-        {{ job.completedBytes ? '继续接收' : '接收并保存' }}
+        {{ job.completedBytes ? t('继续接收') : t('接收并保存') }}
       </button>
       <button
         v-if="job.direction === 'send' && ['paused', 'waiting'].includes(job.status)"
@@ -103,7 +113,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy || !connected"
         @click="$emit('action', { type: 'resume', id: job.id })"
       >
-        重新发送此任务
+        {{ t('重新发送此任务') }}
       </button>
       <button
         v-if="active"
@@ -111,7 +121,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy"
         @click="$emit('action', { type: 'pause', id: job.id })"
       >
-        暂停
+        {{ t('暂停') }}
       </button>
       <button
         v-if="job.direction === 'receive' && job.status === 'complete'"
@@ -119,7 +129,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy"
         @click="$emit('action', { type: 'open', id: job.id })"
       >
-        <AppIcon name="folder" :size="15" />打开接收目录
+        <AppIcon name="folder" :size="15" />{{ t('打开接收目录') }}
       </button>
       <button
         v-if="!['complete', 'cancelled'].includes(job.status)"
@@ -127,7 +137,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy"
         @click="$emit('action', { type: 'cancel', id: job.id })"
       >
-        {{ job.direction === 'receive' && job.status === 'pending' ? '拒绝接收' : '取消任务' }}
+        {{ job.direction === 'receive' && job.status === 'pending' ? t('拒绝接收') : t('取消任务') }}
       </button>
       <button
         v-if="['complete', 'cancelled'].includes(job.status)"
@@ -135,7 +145,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         :disabled="busy"
         @click="$emit('action', { type: 'remove', id: job.id })"
       >
-        移除记录
+        {{ t('移除记录') }}
       </button>
     </div>
   </article>

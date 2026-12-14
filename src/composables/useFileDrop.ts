@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { t } from '../i18n'
 
 interface FileDrag {
   kind: 'enter' | 'over' | 'leave' | 'drop'
@@ -45,7 +46,7 @@ export function useFileDrop(
       if (disposed) stop()
       else unlisten = stop
     } catch (e) {
-      if (!disposed) error.value = `无法启用拖放，可点击选择文件：${String(e)}`
+      if (!disposed) error.value = t('无法启用拖放，可点击选择文件：{error}', { error: String(e) })
     }
   })
   onUnmounted(() => {

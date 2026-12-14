@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { useConfigDraft } from '../composables/useConfigDraft'
 import type { Action, Config, Snapshot } from '../shared/types'
 import { canStartSharing } from '../shared/pairing'
+import { t } from '../i18n'
 const props = defineProps<{
   state: Snapshot
   busy: boolean
@@ -56,8 +57,8 @@ async function connectDevices() {
   <section>
     <div class="page-heading">
       <div>
-        <h1>设备与配对</h1>
-        <p>选择键鼠提供端，在同一局域网中连接两台电脑。</p>
+        <h1>{{ t('设备与配对') }}</h1>
+        <p>{{ t('选择键鼠提供端，在同一局域网中连接两台电脑。') }}</p>
       </div>
     </div>
     <SettingsLock v-if="state.running" :busy="busy" @stop="emit('action', { type: 'stop' })" />
@@ -66,114 +67,126 @@ async function connectDevices() {
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="laptop" /></span>
           <div>
-            <h2>本机身份</h2>
-            <p>名称只用于识别设备，Mac 和 Windows 都可以提供键鼠。</p>
+            <h2>{{ t('本机身份') }}</h2>
+            <p>{{ t('名称只用于识别设备，Mac 和 Windows 都可以提供键鼠。') }}</p>
           </div>
         </div>
         <label class="field"
-          ><span>设备名称</span
+          ><span>{{ t('设备名称') }}</span
           ><input
             v-model="draft.deviceName"
             maxlength="48"
             :disabled="locked"
             required
-            placeholder="例如：工作电脑"
+            :placeholder="t('例如：工作电脑')"
         /></label>
-        <span class="field-label">键盘鼠标连接在哪里？</span>
+        <span class="field-label">{{ t('键盘鼠标连接在哪里？') }}</span>
         <div class="role-grid">
           <label :class="['role-card', { selected: draft.role === 'host', disabled: locked }]"
             ><input v-model="draft.role" type="radio" value="host" :disabled="locked" /><span
               class="role-icon"
               ><AppIcon name="keyboard" :size="24" /></span
-            ><strong>连接在这台电脑</strong><small>本机提供键鼠，另一台接收控制</small
+            ><strong>{{ t('连接在这台电脑') }}</strong
+            ><small>{{ t('本机提供键鼠，另一台接收控制') }}</small
             ><span class="radio-indicator"></span></label
           ><label :class="['role-card', { selected: draft.role === 'client', disabled: locked }]"
             ><input v-model="draft.role" type="radio" value="client" :disabled="locked" /><span
               class="role-icon"
               ><AppIcon name="mouse" :size="24" /></span
-            ><strong>连接在另一台电脑</strong><small>本机接收另一台电脑的键鼠控制</small
+            ><strong>{{ t('连接在另一台电脑') }}</strong
+            ><small>{{ t('本机接收另一台电脑的键鼠控制') }}</small
             ><span class="radio-indicator"></span
           ></label>
         </div>
         <div class="form-footer">
           <span>{{
-            state.running ? '修改配置前，请先停止共享。' : dirty ? '有未保存的修改' : '配置已保存'
+            state.running
+              ? t('修改配置前，请先停止共享。')
+              : dirty
+                ? t('有未保存的修改')
+                : t('配置已保存')
           }}</span
           ><button type="submit" class="button primary" :disabled="locked || !valid || !dirty">
-            保存设备设置
+            {{ t('保存设备设置') }}
           </button>
         </div>
       </div>
     </form>
     <details class="legacy-import">
-      <summary>从 0.1 版本迁移配置</summary>
-      0.2 的身份和配置独立于 0.1。可导入旧版设备设置，之后需要重新配对。
+      <summary>{{ t('从 0.1 版本迁移配置') }}</summary>
+      {{ t('0.2 的身份和配置独立于 0.1。可导入旧版设备设置，之后需要重新配对。') }}
       <button
         class="text-button"
         :disabled="locked"
         @click="emit('action', { type: 'importLegacyConfig' })"
       >
-        导入旧版配置
+        {{ t('导入旧版配置') }}
       </button>
     </details>
     <div class="panel">
       <div class="panel-heading">
         <span class="section-icon"><AppIcon name="link" /></span>
         <div>
-          <h2>{{ draft.role === 'host' ? '等待另一台电脑加入' : '加入键鼠提供端' }}</h2>
+          <h2>{{ draft.role === 'host' ? t('等待另一台电脑加入') : t('加入键鼠提供端') }}</h2>
           <p>
             {{
               draft.role === 'host'
-                ? '在另一台电脑安装 Deskflow DDC，选择接收键鼠，再填写以下信息。'
+                ? t('在另一台电脑安装 Deskflow DDC，选择接收键鼠，再填写以下信息。')
                 : state.hasSavedPairing
-                  ? '已保存配对，可直接开始共享；需要连接其他电脑时，请填写新地址和配对码。'
-                  : '查找并选择键鼠提供端，或手动填写主机名和备用 IP，再输入配对码。'
+                  ? t('已保存配对，可直接开始共享；需要连接其他电脑时，请填写新地址和配对码。')
+                  : t('查找并选择键鼠提供端，或手动填写主机名和备用 IP，再输入配对码。')
             }}
           </p>
         </div>
-        <span v-if="state.connected" class="badge success">已连接</span>
+        <span v-if="state.connected" class="badge success">{{ t('已连接') }}</span>
       </div>
       <template v-if="draft.role === 'host'"
         ><div class="pairing-details">
           <div class="connection-address">
-            <span class="field-label">本机主机名</span
-            ><strong class="copyable-text">{{ state.hostname || '暂未获取' }}</strong
-            ><span class="field-label">备用 IP</span
-            ><strong class="copyable-text">{{ state.addresses.join(' / ') || '暂未获取' }}</strong
-            ><small
-              >控制端口 {{ state.config.controlPort }} · 键鼠端口
-              {{ state.config.deskflowPort }}</small
-            >
+            <span class="field-label">{{ t('本机主机名') }}</span
+            ><strong class="copyable-text">{{ state.hostname || t('暂未获取') }}</strong
+            ><span class="field-label">{{ t('备用 IP') }}</span
+            ><strong class="copyable-text">{{
+              state.addresses.join(' / ') || t('暂未获取')
+            }}</strong
+            ><small>{{
+              t('控制端口 {controlPort} · 键鼠端口 {deskflowPort}', {
+                controlPort: state.config.controlPort,
+                deskflowPort: state.config.deskflowPort,
+              })
+            }}</small>
           </div>
           <div class="pairing-secret">
-            <span class="field-label">配对码</span
+            <span class="field-label">{{ t('配对码') }}</span
             ><code :class="{ 'copyable-text': showCode && !state.preview }">{{
               state.preview
-                ? '请在桌面 App 中生成'
+                ? t('请在桌面 App 中生成')
                 : showCode
                   ? state.pairingCode
                   : '•••••••• •••••••• ••••••••'
             }}</code>
             <div>
               <button class="text-button" @click="showCode = !showCode">
-                {{ showCode ? '隐藏' : '显示' }}</button
+                {{ showCode ? t('隐藏') : t('显示') }}</button
               ><button
                 class="text-button"
                 :disabled="busy || state.preview"
                 @click="emit('action', { type: 'copyPairing' })"
               >
-                <AppIcon name="copy" :size="14" />复制</button
+                <AppIcon name="copy" :size="14" />{{ t('复制') }}</button
               ><button
                 class="text-button"
                 :disabled="locked || state.preview"
                 @click="emit('action', { type: 'rotatePairing' })"
               >
-                重新生成
+                {{ t('重新生成') }}
               </button>
             </div>
           </div>
         </div>
-        <p class="hint">配对码用于认证这两台设备。请只在你自己的另一台电脑上输入。</p></template
+        <p class="hint">
+          {{ t('配对码用于认证这两台设备。请只在你自己的另一台电脑上输入。') }}
+        </p></template
       >
       <template v-else>
         <DeviceDiscovery
@@ -185,13 +198,13 @@ async function connectDevices() {
         />
         <div class="two-fields">
           <label class="field"
-            ><span>提供端主机名（也可填写 IP）</span
+            ><span>{{ t('提供端主机名（也可填写 IP）') }}</span
             ><input
               v-model="draft.peerAddress"
               :disabled="locked"
-              placeholder="例如：工作电脑.local" /></label
+              :placeholder="t('例如：工作电脑.local')" /></label
           ><label class="field"
-            ><span>{{ state.hasSavedPairing ? '配对码（可选）' : '配对码' }}</span
+            ><span>{{ state.hasSavedPairing ? t('配对码（可选）') : t('配对码') }}</span
             ><input
               v-model="pairingCode"
               :disabled="locked"
@@ -199,22 +212,22 @@ async function connectDevices() {
               autocomplete="off"
               spellcheck="false"
               :placeholder="
-                state.hasSavedPairing ? '已保存配对，留空复用' : '粘贴 SB1- 开头的完整配对码'
+                state.hasSavedPairing ? t('已保存配对，留空复用') : t('粘贴 SB1- 开头的完整配对码')
               "
           /></label>
         </div>
         <label class="field fallback-address"
-          ><span>备用 IP（可选，用逗号分隔，最多 8 个）</span
+          ><span>{{ t('备用 IP（可选，用逗号分隔，最多 8 个）') }}</span
           ><input
             v-model="fallbackText"
             :disabled="locked"
-            placeholder="例如：192.168.1.10"
-          /><small
-            >每次重连会重新解析主机名；解析失败时尝试发现的地址、备用 IP 和上次已认证地址。</small
-          ></label
+            :placeholder="t('例如：192.168.1.10')"
+          /><small>{{
+            t('每次重连会重新解析主机名；解析失败时尝试发现的地址、备用 IP 和上次已认证地址。')
+          }}</small></label
         >
         <p v-if="dirty" class="hint">
-          地址或设备设置已修改；点击下方“保存并连接”会先保存，再建立连接。
+          {{ t('地址或设备设置已修改；点击下方“保存并连接”会先保存，再建立连接。') }}
         </p></template
       >
       <div v-if="state.peer" class="paired-device">
@@ -223,25 +236,25 @@ async function connectDevices() {
           <strong>{{ state.peer.name }}</strong
           ><small
             >{{ platformLabel(state.peer.platform) }} ·
-            {{ state.connected ? '控制连接已认证' : '当前离线' }}</small
+            {{ state.connected ? t('控制连接已认证') : t('当前离线') }}</small
           >
         </div>
         <AppIcon name="shield" :size="20" />
       </div>
       <p v-if="!state.running && !canStart" class="hint">
-        首次配对需要填写提供端地址和完整配对码。已保存的配对可以留空复用。
+        {{ t('首次配对需要填写提供端地址和完整配对码。已保存的配对可以留空复用。') }}
       </p>
       <div class="form-footer">
         <span>{{
           state.engine === 'error'
-            ? '引擎连接失败，请查看活动记录；处理后停止共享再重试。'
+            ? t('引擎连接失败，请查看活动记录；处理后停止共享再重试。')
             : state.connected
               ? state.engine === 'ready'
-                ? '键鼠引擎已连接'
-                : '正在连接键鼠引擎…'
+                ? t('键鼠引擎已连接')
+                : t('正在连接键鼠引擎…')
               : state.running
-                ? '等待对端连接，请保持两端 App 运行。'
-                : '开始前，请让显示器显示键鼠提供端的画面。'
+                ? t('等待对端连接，请保持两端 App 运行。')
+                : t('开始前，请让显示器显示键鼠提供端的画面。')
         }}</span
         ><button
           v-if="state.running"
@@ -249,7 +262,7 @@ async function connectDevices() {
           :disabled="busy"
           @click="emit('action', { type: 'stop' })"
         >
-          <AppIcon name="power" :size="16" />停止共享</button
+          <AppIcon name="power" :size="16" />{{ t('停止共享') }}</button
         ><button
           v-else
           class="button primary"
@@ -258,12 +271,12 @@ async function connectDevices() {
         >
           <AppIcon name="link" :size="16" />{{
             dirty
-              ? '保存并连接'
+              ? t('保存并连接')
               : draft.role === 'host'
-                ? '开始等待连接'
+                ? t('开始等待连接')
                 : state.hasSavedPairing
-                  ? '开始共享'
-                  : '配对并开始共享'
+                  ? t('开始共享')
+                  : t('配对并开始共享')
           }}
         </button>
       </div>
