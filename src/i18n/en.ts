@@ -857,6 +857,23 @@ export const enMessages: Record<string, string> = {
   '前往下载': 'Download Update',
   '查看版本页面': 'View Releases',
   '更新说明': 'Release Notes',
+  '请在桌面 App 中安装更新。': 'Open the desktop app to install updates.',
+  '安装更新失败：{error}': 'Failed to install update: {error}',
+  '安装更新失败，请前往版本页面手动下载。':
+    'Failed to install update. Please download manually from the releases page.',
+  '正在安装更新并重启…': 'Installing update & restarting…',
+  '正在下载 v{version}…': 'Downloading v{version}…',
+  '安装完成后应用将自动重启，请稍候。': 'The app will restart automatically once installation finishes.',
+  '下载并校验签名后将自动停止共享并安装更新。':
+    'After downloading and verifying the signature, sharing will stop automatically to install.',
+  '支持应用内直接下载并安装，升级后两端请保持相同版本。':
+    'Supports one-click in-app update. Keep both computers on the same version.',
+  '正在更新…': 'Updating…',
+  '立即更新': 'Install Update',
+  '更新下载进度': 'Update download progress',
+  '校验完成，正在安装…': 'Verified, installing…',
+  '已下载 {downloaded} / {total}': 'Downloaded {downloaded} / {total}',
+  '已下载 {downloaded}': 'Downloaded {downloaded}',
 
   // Windows service
   '锁屏与登录界面控制': 'Lock Screen & UAC Control',

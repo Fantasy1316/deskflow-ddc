@@ -23,6 +23,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 mod clipboard_notice;
 mod display_source;
+mod updater;
 mod file_drop;
 mod file_send;
 mod files;
@@ -763,7 +764,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![snapshot, act, report_error, set_locale, files::file_snapshot, files::file_action, file_send::file_send_snapshot, file_send::file_send_action])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::PendingUpdate::default())
+        .invoke_handler(tauri::generate_handler![snapshot, act, report_error, set_locale, updater::check_app_update, updater::install_app_update, files::file_snapshot, files::file_action, file_send::file_send_snapshot, file_send::file_send_action])
         .setup(|app| {
             let resource = if tauri::is_dev() {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources")

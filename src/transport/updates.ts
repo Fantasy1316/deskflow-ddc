@@ -1,3 +1,5 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { z } from 'zod'
 import { t } from '../i18n'
 
@@ -10,6 +12,53 @@ export interface UpdateResult {
   version: string
   notes: string
   publishedAt: string | null
+  canInstall?: boolean
+}
+
+export interface UpdateProgress {
+  phase: 'downloading' | 'installing'
+  downloaded: number
+  total: number | null
+}
+
+interface InAppUpdateInfo {
+  available: boolean
+  supported: boolean
+  version: string | null
+  notes: string | null
+  publishedAt: string | null
+}
+
+export async function checkInAppUpdate(): Promise<UpdateResult | null> {
+  if (!isTauri()) return null
+  try {
+    const info = await invoke<InAppUpdateInfo>('check_app_update')
+    if (!info.supported || !info.available || !info.version) return null
+    const date = info.publishedAt ? Date.parse(info.publishedAt) : NaN
+    return {
+      status: 'available',
+      version: info.version.replace(/^v/, ''),
+      notes: (info.notes ?? '').trim().slice(0, 16_000),
+      publishedAt: Number.isNaN(date) ? null : new Date(date).toISOString(),
+      canInstall: true,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function installInAppUpdate(
+  onProgress: (progress: UpdateProgress) => void,
+): Promise<void> {
+  if (!isTauri()) throw new Error(t('请在桌面 App 中安装更新。'))
+  const unlisten = await listen<UpdateProgress>('update-progress', ({ payload }) => {
+    onProgress(payload)
+  })
+  try {
+    await invoke<void>('install_app_update')
+  } finally {
+    unlisten()
+  }
 }
 
 const releaseSchema = z.object({
