@@ -12,12 +12,19 @@ export interface DdcProfile {
   localInput: number
   peerInput: number
 }
+export interface DdcCapabilities {
+  declaresInputSelect: boolean
+  declaresInputAlt: boolean
+  supportedInputs: number[]
+  model: string | null
+}
 export interface DdcDetection {
   displayId: string
   identity: string | null
   readings: { protocol: InputProtocol; currentInput: number | null; error: string | null }[]
   recommended: InputProtocol | null
   savedProfile: DdcProfile | null
+  capabilities?: DdcCapabilities | null
 }
 export interface StartupPreferences {
   launchAtLogin: boolean

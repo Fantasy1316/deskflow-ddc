@@ -164,6 +164,14 @@ impl crate::platform::Platform {
     pub(crate) async fn linux_current_input(&self, id: &str) -> Result<Option<u16>> {
         self.linux_vcp(id, None).await
     }
+    pub(crate) async fn linux_capabilities(&self, id: &str) -> Option<crate::ddc::Capabilities> {
+        let display = displays().ok()?.into_iter().find(|d| d.id == id)?;
+        let bus = display.bus?;
+        let tool = ddcutil()?;
+        let args = vec!["--bus".into(), bus.to_string(), "capabilities".into()];
+        let output = self.run(tool, &args).await.ok()?;
+        crate::ddc::parse_capabilities(&output)
+    }
     pub(crate) async fn linux_list(&self) -> Result<Value> {
         let mut monitors = Vec::new();
         for display in displays()? {

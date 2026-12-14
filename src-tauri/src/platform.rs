@@ -191,6 +191,19 @@ impl Platform {
         self.list_using(Some((&config.display_id, config.input_protocol())))
             .await
     }
+    pub async fn capabilities(&self, id: &str) -> Option<crate::ddc::Capabilities> {
+        if platform() == "linux" {
+            return self.linux_capabilities(id).await;
+        }
+        if platform() == "win32" {
+            let reply = self
+                .win("capabilities", serde_json::json!({ "monitorId": id }))
+                .await
+                .ok()?;
+            return reply.as_str().and_then(crate::ddc::parse_capabilities);
+        }
+        None
+    }
     async fn list_using(
         &self,
         selected: Option<(&str, crate::ddc::InputProtocol)>,

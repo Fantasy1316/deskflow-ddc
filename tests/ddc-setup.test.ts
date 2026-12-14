@@ -174,3 +174,62 @@ it('explains read failures and scopes recommendations to the selected display an
   expect(field).toContain('DisplayPort 1（参考值 208）')
   expect(field).not.toContain('type="number"')
 })
+it('renders firmware-declared DDC capabilities inputs and missing 0x60 warning', async () => {
+  const withInputs = await renderToString(
+    createSSRApp({
+      render: () =>
+        h(DdcProtocolSettings, {
+          platform: 'win32',
+          displayId: 'dell',
+          detection: {
+            displayId: 'dell',
+            identity: 'id-dell',
+            readings: [{ protocol: 'standard', currentInput: 17, error: null }],
+            recommended: 'standard',
+            savedProfile: null,
+            capabilities: {
+              declaresInputSelect: true,
+              declaresInputAlt: false,
+              supportedInputs: [15, 17, 27],
+              model: 'DELL U2723QE',
+            },
+          },
+          locked: false,
+          choice: 'auto',
+          autoProtocol: 'standard',
+        }),
+    }),
+  )
+  expect(withInputs).toContain('DisplayPort 1 (15)')
+  expect(withInputs).toContain('HDMI 1 (17)')
+  expect(withInputs).toContain('USB-C (27)')
+  expect(withInputs).toContain('设为本机')
+  expect(withInputs).toContain('设为对端')
+
+  const missing60 = await renderToString(
+    createSSRApp({
+      render: () =>
+        h(DdcProtocolSettings, {
+          platform: 'win32',
+          displayId: 'no60',
+          detection: {
+            displayId: 'no60',
+            identity: null,
+            readings: [{ protocol: 'standard', currentInput: null, error: 'failed' }],
+            recommended: null,
+            savedProfile: null,
+            capabilities: {
+              declaresInputSelect: false,
+              declaresInputAlt: false,
+              supportedInputs: [],
+              model: null,
+            },
+          },
+          locked: false,
+          choice: 'auto',
+          autoProtocol: 'standard',
+        }),
+    }),
+  )
+  expect(missing60).toContain('该显示器固件未声明标准输入切换（VCP 0x60）')
+})
