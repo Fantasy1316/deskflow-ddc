@@ -923,7 +923,9 @@ impl Runtime {
         if !self.session_matches(epoch, id) {
             return;
         }
-        if i.state.config.display_method == DisplayMethod::Signal {
+        if i.state.config.display_method == DisplayMethod::Signal
+            || i.state.peer_display_method == Some(DisplayMethod::Signal)
+        {
             i.state.reset_display();
         }
         i.state.control_disconnected();
@@ -1287,7 +1289,8 @@ impl Runtime {
             );
             if let Some(completed) = &v.output_switch {
                 ensure!(
-                    i.state.config.display_method == DisplayMethod::Signal
+                    (i.state.config.display_method == DisplayMethod::Signal
+                        || i.state.peer_display_method == Some(DisplayMethod::Signal))
                         && (completed.target == i.state.device_id
                             || i.state
                                 .peer

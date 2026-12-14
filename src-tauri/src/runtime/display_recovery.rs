@@ -132,7 +132,9 @@ impl Runtime {
             return;
         }
         let s = self.snapshot().await;
-        if s.config.display_method == DisplayMethod::Signal {
+        if s.config.display_method == DisplayMethod::Signal
+            || s.peer_display_method == Some(DisplayMethod::Signal)
+        {
             // Sleep invalidates user-confirmed routing. Release the old lease
             // and session on BOTH roles so the peer restores its own output too.
             if let Err(error) = self.restore_local_output().await {
