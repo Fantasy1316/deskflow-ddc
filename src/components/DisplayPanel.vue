@@ -12,6 +12,7 @@ import { useConfigDraft } from '../composables/useConfigDraft'
 import { displayMappingValid, type ActionRunner } from '../shared/workspace'
 import type { Action, Snapshot } from '../shared/types'
 import { t } from '../i18n'
+import { followProjectLink, projectLinks } from '../transport/project-links'
 const props = defineProps<{ state: Snapshot; busy: boolean; execute: ActionRunner }>()
 const emit = defineEmits<{ action: [action: Action] }>()
 const { draft, value } = useConfigDraft(() => props.state.config)
@@ -283,6 +284,17 @@ const testReason = computed(() =>
             ? t('如果只能单向切换，请检查本机发送指令的能力、输入映射、DDC 支持和连接线。显示器可能只接受当前活动输入端发送的指令。')
             : t('如果只能单向切换，请检查另一端的映射、DDC 支持和连接线。显示器可能只接受当前活动输入端发送的指令。')
         }}
+      </p>
+      <p>
+        <a
+          class="text-button"
+          :href="projectLinks.compatibility"
+          target="_blank"
+          rel="noopener noreferrer"
+          @click="followProjectLink($event, 'compatibility').catch(() => {})"
+        >
+          {{ t('查看显示器切源兼容性清单与品牌避坑指南') }}<AppIcon name="external" :size="12" />
+        </a>
       </p>
     </details>
   </section>

@@ -19,6 +19,7 @@
     <strong>简体中文</strong> ·
     <a href="README.en.md">English</a> ·
     <a href="https://github.com/Fantasy1316/deskflow-ddc/releases">下载安装包</a> ·
+    <a href="docs/COMPATIBILITY.md">显示器兼容性清单</a> ·
     <a href="CHANGELOG.md">更新记录</a> ·
     <a href="https://github.com/Fantasy1316/deskflow-ddc/issues">反馈问题</a>
   </p>

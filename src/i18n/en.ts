@@ -977,4 +977,6 @@ export const enMessages: Record<string, string> = {
   '设为对端': 'Set Peer',
   '显示器固件已声明支持标准输入切换（VCP 0x60），但未列出具体输入编号。':
     'Monitor firmware declares VCP 0x60 input switching, but did not list specific input codes.',
+  '查看显示器切源兼容性清单与品牌避坑指南':
+    'View Monitor Compatibility List & Brand Guide',
 }
