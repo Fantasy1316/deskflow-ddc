@@ -3,14 +3,33 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { projectLinks } from '../transport/project-links'
+import { formatBytes } from '../shared/transfers'
 import { locale, t } from '../i18n'
 
 const props = defineProps<{ currentVersion: string }>()
 const emit = defineEmits<{ openReleases: [event: MouseEvent] }>()
-const { state, check } = useUpdateCheck(props.currentVersion)
-const result = computed(() => (state.value.status === 'checked' ? state.value.result : null))
+const { state, check, install } = useUpdateCheck(props.currentVersion)
+const result = computed(() =>
+  state.value.status === 'checked' || state.value.status === 'installing'
+    ? state.value.result
+    : null,
+)
+const busy = computed(() => state.value.status === 'checking' || state.value.status === 'installing')
+const installProgress = computed(() =>
+  state.value.status === 'installing' ? state.value.progress : null,
+)
+const percent = computed(() => {
+  const p = installProgress.value
+  if (!p) return 0
+  if (p.phase === 'installing') return 100
+  return p.total ? Math.min(99, Math.floor((p.downloaded / p.total) * 100)) : 0
+})
 const title = computed(() => {
   if (state.value.status === 'checking') return t('正在检查最新正式版…')
+  if (state.value.status === 'installing')
+    return state.value.progress.phase === 'installing'
+      ? t('正在安装更新并重启…')
+      : t('正在下载 v{version}…', { version: state.value.result.version })
   if (state.value.status === 'error') return t('暂时无法检查更新')
   if (result.value?.status === 'available')
     return t('发现新版本 v{version}', { version: result.value.version })
@@ -20,8 +39,14 @@ const title = computed(() => {
 })
 const description = computed(() => {
   if (state.value.status === 'error') return state.value.message
+  if (state.value.status === 'installing')
+    return state.value.progress.phase === 'installing'
+      ? t('安装完成后应用将自动重启，请稍候。')
+      : t('下载并校验签名后将自动停止共享并安装更新。')
   if (result.value?.status === 'available')
-    return t('升级后可体验最新改进，两端请使用相同版本。')
+    return result.value.canInstall
+      ? t('支持应用内直接下载并安装，升级后两端请保持相同版本。')
+      : t('升级后可体验最新改进，两端请使用相同版本。')
   if (result.value) return t('GitHub 最新正式版：v{version}', { version: result.value.version })
   return t('点击检查，从 GitHub 获取最新正式版信息。')
 })
@@ -36,29 +61,66 @@ const publishedDate = computed(() =>
   <section
     class="panel update-panel"
     aria-labelledby="update-title"
-    :aria-busy="state.status === 'checking'"
+    :aria-busy="busy"
   >
     <div class="update-row">
       <span class="section-icon"
-        ><AppIcon name="refresh" :size="20" :class="{ spinning: state.status === 'checking' }"
+        ><AppIcon name="refresh" :size="20" :class="{ spinning: busy }"
       /></span>
       <div class="update-text" aria-live="polite" aria-atomic="true">
         <h2 id="update-title">{{ title }}</h2>
         <p>{{ description }}</p>
       </div>
-      <button
-        class="button secondary update-check"
-        :disabled="state.status === 'checking'"
-        @click="check"
-      >
-        {{
-          state.status === 'checking'
-            ? t('正在检查…')
-            : state.status === 'error'
-              ? t('重新检查')
-              : t('检查更新')
-        }}
-      </button>
+      <div class="update-actions">
+        <button
+          v-if="result?.status === 'available' && result.canInstall"
+          class="button primary update-install"
+          :disabled="busy"
+          @click="install"
+        >
+          {{ state.status === 'installing' ? t('正在更新…') : t('立即更新') }}
+        </button>
+        <button
+          v-else
+          class="button secondary update-check"
+          :disabled="busy"
+          @click="check"
+        >
+          {{
+            state.status === 'checking'
+              ? t('正在检查…')
+              : state.status === 'error'
+                ? t('重新检查')
+                : t('检查更新')
+          }}
+        </button>
+      </div>
+    </div>
+    <div v-if="installProgress" class="update-progress">
+      <progress
+        :value="installProgress.total || installProgress.phase === 'installing' ? percent : undefined"
+        max="100"
+        :aria-label="t('更新下载进度')"
+      ></progress>
+      <div class="update-progress-meta">
+        <span>
+          {{
+            installProgress.phase === 'installing'
+              ? t('校验完成，正在安装…')
+              : installProgress.total
+                ? t('已下载 {downloaded} / {total}', {
+                    downloaded: formatBytes(installProgress.downloaded),
+                    total: formatBytes(installProgress.total),
+                  })
+                : t('已下载 {downloaded}', {
+                    downloaded: formatBytes(installProgress.downloaded),
+                  })
+          }}
+        </span>
+        <span v-if="installProgress.total || installProgress.phase === 'installing'">
+          {{ percent }}%
+        </span>
+      </div>
     </div>
     <div v-if="result || state.status === 'error'" class="update-result">
       <div class="update-meta">
@@ -71,7 +133,7 @@ const publishedDate = computed(() =>
           rel="noopener noreferrer"
           @click="emit('openReleases', $event)"
         >
-          {{ result?.status === 'available' ? t('前往下载') : t('查看版本页面') }}
+          {{ result?.status === 'available' && !result.canInstall ? t('前往下载') : t('查看版本页面') }}
           <AppIcon name="external" :size="13" />
         </a>
       </div>
@@ -110,8 +172,31 @@ const publishedDate = computed(() =>
   font-size: 12px;
   line-height: 1.7;
 }
-.update-check {
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
+}
+.update-check,
+.update-install {
+  flex-shrink: 0;
+}
+.update-progress {
+  margin-top: 14px;
+}
+.update-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--green);
+}
+.update-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .update-result {
   margin-top: 16px;

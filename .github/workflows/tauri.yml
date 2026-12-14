@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['main', 'upgrade/tauri-v0.2']
-    tags: ['v0.2.*', 'v0.3.*', 'v0.4.*']
+    tags: ['v*']
   pull_request:
     paths:
       [
@@ -105,14 +105,52 @@ jobs:
         run: node scripts/test-windows-native.mjs
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime -- --ignored
-      - run: pnpm build:tauri --bundles ${{ matrix.bundle }}
+      - name: Build Tauri bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            pnpm build:tauri --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          else
+            pnpm build:tauri --bundles ${{ matrix.bundle }}
+          fi
       - if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent 'src-tauri/target/release/bundle/macos/Deskflow DDC.app' 'Deskflow-DDC-${{ matrix.name }}.zip'
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent 'src-tauri/target/release/bundle/macos/Deskflow DDC.app' 'Deskflow-DDC-${{ matrix.name }}.zip'
+          if [ -f 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz' ]; then
+            cp 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz' 'Deskflow-DDC-${{ matrix.name }}.app.tar.gz'
+            cp 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz.sig' 'Deskflow-DDC-${{ matrix.name }}.app.tar.gz.sig'
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: deskflow-ddc-${{ matrix.name }}
           path: |
             Deskflow-DDC-*.zip
+            Deskflow-DDC-*.app.tar.gz
+            Deskflow-DDC-*.app.tar.gz.sig
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.exe.sig
           if-no-files-found: error
+          retention-days: 7
+
+  updater-manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - run: node scripts/generate-updater-manifest.mjs --artifacts-dir artifacts --out latest.json
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('latest.json') != ''
+        with:
+          name: deskflow-ddc-updater-manifest
+          path: latest.json
           retention-days: 7
