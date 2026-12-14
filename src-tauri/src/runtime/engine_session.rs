@@ -39,7 +39,7 @@ impl Runtime {
         let mut guard = self.engine.lock().await;
         ensure!(self.current(link), "共享会话已结束");
         ensure!(guard.is_none(), "上一份引擎尚未退出");
-        let open_edges = if cfg!(windows) {
+        let open_edges = if cfg!(any(windows, target_os = "macos")) {
             windows_provider_edges(&self.snapshot().await)
         } else {
             engine::ProviderEdges::default()
@@ -62,7 +62,7 @@ impl Runtime {
         restore_owner: Option<&'a str>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
-            if !cfg!(windows) || !self.current(link) {
+            if !cfg!(any(windows, target_os = "macos")) || !self.current(link) {
                 return;
             }
             let desired = windows_provider_edges(&self.snapshot().await);
