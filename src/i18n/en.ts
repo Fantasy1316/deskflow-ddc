@@ -334,8 +334,8 @@ export const enMessages: Record<string, string> = {
   '未发现设备时，可手动填写主机名和备用 IP。跨子网或禁用组播的网络可能无法发现。':
     'If no device is found, enter the hostname and fallback IP manually. Cross-subnet or multicast-blocked networks may prevent discovery.',
   '切屏方式': 'Display Switching Method',
-  '支持 DDC 时优先使用 DDC。自动选源是可选的实验性兜底，两端需选择相同方式。':
-    'Prefer DDC when supported. Auto-source fallback is an experimental option and must match on both computers.',
+  '支持 DDC 时优先使用 DDC。两端可独立选择 DDC 或自动选源（支持一端 DDC + 一端信号切屏的混合模式）。':
+    'Prefer DDC when supported. Each computer can independently use DDC or Auto-Source (hybrid DDC + Signal switching is supported).',
   '如何切换共用显示器': 'How to switch the shared display',
   'DDC/CI 输入源切换（默认）': 'DDC/CI Input Switching (Default)',
   '断开输出，触发显示器自动选源（实验性）': 'Disconnect Output to Trigger Auto-Source (Experimental)',

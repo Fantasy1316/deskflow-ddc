@@ -13,7 +13,13 @@ const stage = computed(() =>
   recovering.value ? 'restoring-outputs' : props.state.switchProgress?.stage,
 )
 const steps = computed(() =>
-  stage.value ? progressSteps(stage.value, props.state.config.displayMethod === 'signal') : [],
+  stage.value
+    ? progressSteps(
+        stage.value,
+        props.state.config.displayMethod === 'signal' ||
+          props.state.peerDisplayMethod === 'signal',
+      )
+    : [],
 )
 const disabled = computed(
   () =>

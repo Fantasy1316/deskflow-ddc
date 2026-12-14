@@ -19,7 +19,7 @@ const check = computed(() =>
     <div class="panel-heading">
       <div>
         <h2>{{ t('切屏方式') }}</h2>
-        <p>{{ t('支持 DDC 时优先使用 DDC。自动选源是可选的实验性兜底，两端需选择相同方式。') }}</p>
+        <p>{{ t('支持 DDC 时优先使用 DDC。两端可独立选择 DDC 或自动选源（支持一端 DDC + 一端信号切屏的混合模式）。') }}</p>
       </div>
     </div>
     <label class="field">

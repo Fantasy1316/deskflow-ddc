@@ -103,6 +103,8 @@ pub struct Snapshot {
     pub engine_source: String,
     pub windows_service: crate::windows_service::Status,
     pub peer: Option<Peer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peer_display_method: Option<DisplayMethod>,
     pub active_device_id: Option<String>,
     pub display_device_id: Option<String>,
     pub display_target: Option<String>,
@@ -153,6 +155,7 @@ impl Snapshot {
             engine_source: "bundled".into(),
             windows_service: crate::windows_service::Status::default(),
             peer: None,
+            peer_display_method: None,
             active_device_id: None,
             display_device_id: None,
             display_target: None,
@@ -204,6 +207,7 @@ impl Snapshot {
         self.connected = false;
         self.engine = "stopped".into();
         self.peer = None;
+        self.peer_display_method = None;
         self.session_layout = None;
         self.active_device_id = None;
         self.switching = false;
@@ -1173,17 +1177,23 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
             && shortcut.ends_with("F12")),
         "Windows 无法注册 F12 全局快捷键；请在提供端改为 Ctrl + Alt + F10 后重新连接"
     );
+    let any_signal =
+        c.display_method == DisplayMethod::Signal || peer.display_method == DisplayMethod::Signal;
+    let host_video = if c.role == "host" {
+        c.cross_screen_video.as_str()
+    } else {
+        peer.cross_screen_video.as_str()
+    };
     ensure!(
-        c.display_method == peer.display_method,
-        "两端切屏方式不一致，请在显示器设置中选择相同方式"
-    );
-    ensure!(
-        c.display_method != DisplayMethod::Signal
-            || peer.output_protocol == crate::output_guard::PROTOCOL,
+        !any_signal || peer.output_protocol == crate::output_guard::PROTOCOL,
         "对端不支持自动选源兜底，请更新两端应用"
     );
     ensure!(
-        c.display_method == DisplayMethod::Signal
+        !any_signal || host_video == "manual",
+        "混合切屏或自动选源模式下，画面仅支持由快捷键或按钮手动切换"
+    );
+    ensure!(
+        any_signal
             || (c.local_input == Some(peer.peer_input) && c.peer_input == Some(peer.local_input)),
         "两端输入源映射不对应"
     );
@@ -1375,6 +1385,35 @@ mod tests {
             p.output_protocol = unsupported;
             assert!(validate_peer(&c, id, None, &p).is_err());
         }
+    }
+
+    #[test]
+    fn hybrid_ddc_and_signal_peers_pair_when_protocol_and_manual_video_match() {
+        let id = uuid::Uuid::new_v4();
+        let mut p = peer();
+        p.display_method = DisplayMethod::Ddc;
+        p.cross_screen_video = "manual".into();
+        let mut c = Config {
+            display_method: DisplayMethod::Signal,
+            cross_screen_video: "manual".into(),
+            local_input: None,
+            peer_input: None,
+            ..Config::default()
+        };
+        assert!(validate_peer(&c, id, None, &p).is_ok());
+
+        // Host is DDC with manual video, Client is Signal
+        c.display_method = DisplayMethod::Ddc;
+        c.local_input = Some(17);
+        c.peer_input = Some(15);
+        p.display_method = DisplayMethod::Signal;
+        p.local_input = 0;
+        p.peer_input = 0;
+        assert!(validate_peer(&c, id, None, &p).is_ok());
+
+        // Non-manual video on host is rejected in hybrid mode
+        c.cross_screen_video = "follow".into();
+        assert!(validate_peer(&c, id, None, &p).is_err());
     }
 
     #[test]
