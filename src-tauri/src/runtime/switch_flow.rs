@@ -141,7 +141,7 @@ impl Runtime {
         }
         self.publish();
     }
-    async fn attempt_display_input(&self, link: &Link, source: &str, target: &str) -> Result<()> {
+    pub(super) async fn attempt_display_input(&self, link: &Link, source: &str, target: &str) -> Result<()> {
         let s = self.snapshot().await;
         self.trace(
             "display.writeRequested",
@@ -656,7 +656,7 @@ impl Runtime {
         link: &Arc<Link>,
         target: Option<String>,
     ) -> Result<()> {
-        if self.inner.lock().await.state.config.display_method == DisplayMethod::Signal {
+        if self.session_uses_signal(link).await {
             self.remind_signal_source(&self.snapshot().await);
             return self.command_output_switch(link, target).await;
         }

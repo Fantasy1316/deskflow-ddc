@@ -22,7 +22,8 @@ impl DisplaySource {
 impl Snapshot {
     pub(crate) fn needs_signal_source_confirmation(&self) -> bool {
         self.config.mode == OperationMode::Sharing
-            && self.config.display_method == DisplayMethod::Signal
+            && (self.config.display_method == DisplayMethod::Signal
+                || self.peer_display_method == Some(DisplayMethod::Signal))
             && self.running
             && self.connected
             && self.peer.is_some()

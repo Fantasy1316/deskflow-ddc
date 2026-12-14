@@ -141,6 +141,7 @@ export interface Snapshot {
   connected: boolean
   engine: 'stopped' | 'starting' | 'ready' | 'error'
   peer: Peer | null
+  peerDisplayMethod?: 'ddc' | 'signal' | null
   activeDeviceId: string | null
   outputSwitch?: { token: string; target: string } | null
   localOutputRecoveryPending?: boolean

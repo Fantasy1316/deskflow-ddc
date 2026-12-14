@@ -984,6 +984,7 @@ impl Runtime {
                 retained_display: peer.retained_display,
                 modifier_mapping: peer.modifier_mapping,
             });
+            i.state.peer_display_method = Some(peer.display_method);
             i.state.session_layout = Some(if c_role(&i.state.config) {
                 Layout {
                     host_side: i.state.config.layout_side.clone(),
@@ -1082,8 +1083,8 @@ impl Runtime {
             }
             "output-action" => {
                 ensure!(
-                    peer.output_protocol == crate::output_guard::PROTOCOL
-                        && peer.display_method == DisplayMethod::Signal
+                    self.snapshot().await.config.display_method == DisplayMethod::Signal
+                        && peer.output_protocol == crate::output_guard::PROTOCOL
                         && peer.role == "host",
                     "不允许的显示输出请求"
                 );
@@ -1094,11 +1095,13 @@ impl Runtime {
                 Ok(json!(true))
             }
             "restore-output" => {
+                let s = self.snapshot().await;
                 ensure!(
                     peer.role == "client"
                         && peer.output_protocol == crate::output_guard::PROTOCOL
-                        && peer.display_method == DisplayMethod::Signal
-                        && self.snapshot().await.config.role == "host",
+                        && (peer.display_method == DisplayMethod::Signal
+                            || s.config.display_method == DisplayMethod::Signal)
+                        && s.config.role == "host",
                     "不允许的显示输出恢复请求"
                 );
                 let request: output_switch::RestoreRequest = serde_json::from_value(payload)?;

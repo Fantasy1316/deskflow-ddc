@@ -191,15 +191,62 @@ impl Runtime {
         }
     }
 
+    pub(super) async fn device_display_method(&self, link: &Link, device: &str) -> DisplayMethod {
+        let s = self.snapshot().await;
+        if device == s.device_id {
+            s.config.display_method
+        } else {
+            link.peer
+                .borrow()
+                .as_ref()
+                .map(|p| p.display_method)
+                .or(s.peer_display_method)
+                .unwrap_or(s.config.display_method)
+        }
+    }
+
+    pub(super) async fn session_uses_signal(&self, link: &Link) -> bool {
+        let s = self.snapshot().await;
+        s.config.display_method == DisplayMethod::Signal
+            || link
+                .peer
+                .borrow()
+                .as_ref()
+                .is_some_and(|p| p.display_method == DisplayMethod::Signal)
+            || s.peer_display_method == Some(DisplayMethod::Signal)
+    }
+
     pub(super) async fn restore_outputs(&self, link: &Link) -> Result<()> {
+        let s = self.snapshot().await;
+        let local_signal = s.config.display_method == DisplayMethod::Signal;
+        let peer_signal = link
+            .peer
+            .borrow()
+            .as_ref()
+            .map(|p| p.display_method == DisplayMethod::Signal)
+            .unwrap_or(s.peer_display_method == Some(DisplayMethod::Signal) || local_signal);
         let (local, remote) = tokio::join!(
-            self.restore_local_output(),
-            link.session
-                .request("output-action", json!("restore"), Duration::from_secs(15))
+            async {
+                if local_signal {
+                    self.restore_local_output().await
+                } else {
+                    Ok(())
+                }
+            },
+            async {
+                if peer_signal {
+                    link.session
+                        .request("output-action", json!("restore"), Duration::from_secs(15))
+                        .await
+                        .map(|_| ())
+                } else {
+                    Ok(())
+                }
+            }
         );
         // Both restorations are attempted even if one fails.
         match (local, remote) {
-            (Ok(()), Ok(_)) => Ok(()),
+            (Ok(()), Ok(())) => Ok(()),
             (local, remote) => bail!(
                 "恢复显示输出：本机={}；对端={}。请检查原输出，必要时使用显示器实体按键恢复",
                 local
@@ -246,14 +293,26 @@ impl Runtime {
                 self.inner.lock().await.state.switching = true;
                 self.publish_control(link, None).await;
             }
-            // First restore the target, then transfer input, and only then
-            // remove the original source. Never inject a hotkey after sleep.
+            let target_method = self.device_display_method(link, &target).await;
+            let source_method = self.device_display_method(link, &source).await;
+            // First restore the target (if Signal), then transfer input, and only then
+            // leave the original source (Signal disable or DDC input write).
             prepare_outputs(&target, &source, |device, operation| {
                 let target = target.clone();
+                let source = source.clone();
                 async move {
+                    if operation == "enable" && target_method == DisplayMethod::Ddc {
+                        return Ok(());
+                    }
+                    if operation == "confirm" && source_method == DisplayMethod::Ddc {
+                        return Ok(());
+                    }
                     let stage = match operation {
                         "enable" => SwitchStage::RestoringTarget,
                         "keyboard" => SwitchStage::TransferringInput,
+                        "disable" if source_method == DisplayMethod::Ddc => {
+                            SwitchStage::WritingInput
+                        }
                         "disable" => SwitchStage::DisablingSource,
                         _ => SwitchStage::Committing,
                     };
@@ -261,6 +320,14 @@ impl Runtime {
                     let result = if operation == "keyboard" {
                         self.inner.lock().await.state.switching = false;
                         self.keyboard_switch(link, device, None).await
+                    } else if operation == "disable" && source_method == DisplayMethod::Ddc {
+                        let _effects = self.effects.lock().await;
+                        ensure!(self.current(link), "共享会话已结束");
+                        let mut i = self.inner.lock().await;
+                        validate_keyboard_owner(&i.state, &target)?;
+                        i.state.switching = true;
+                        drop(i);
+                        self.attempt_display_input(link, &source, &target).await
                     } else {
                         let _effects = self.effects.lock().await;
                         ensure!(self.current(link), "共享会话已结束");
@@ -357,8 +424,8 @@ impl Runtime {
             .context("另一台电脑尚未连接")?;
         let s = self.snapshot().await;
         ensure!(
-            s.config.display_method == DisplayMethod::Signal,
-            "本机未启用自动选源兜底"
+            self.session_uses_signal(&link).await,
+            "当前会话未启用自动选源兜底"
         );
         if s.config.role != "host" {
             return link
