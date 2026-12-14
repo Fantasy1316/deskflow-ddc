@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DdcDetection, InputProtocol, ProtocolChoice } from '../../shared/types'
-import { protocolName } from '../../shared/ddc'
+import { inputValueLabel, protocolName } from '../../shared/ddc'
 import { t } from '../../i18n'
 const choice = defineModel<ProtocolChoice>('choice', { required: true })
 const autoProtocol = defineModel<InputProtocol>('autoProtocol', { required: true })
@@ -15,6 +15,7 @@ const emit = defineEmits<{
   detect: []
   apply: [protocol: InputProtocol]
   protocolChanged: [previous: InputProtocol, next: InputProtocol]
+  pickInput: [target: 'local' | 'peer', value: number]
 }>()
 const result = computed(() =>
   props.detection?.displayId === props.displayId ? props.detection : null,
@@ -101,6 +102,53 @@ function select(event: Event) {
             : t('可手动选择控制方式与接口参考值，再测试两个方向。')
         }}
       </p>
+      <div v-if="result.capabilities" class="capabilities-box">
+        <template v-if="!result.capabilities.declaresInputSelect">
+          <div class="capabilities-warning" role="status">
+            <strong>{{ t('该显示器固件未声明标准输入切换（VCP 0x60）') }}</strong>
+            <p>
+              {{
+                result.capabilities.declaresInputAlt
+                  ? t('检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。')
+                  : t('该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。')
+              }}
+            </p>
+          </div>
+        </template>
+        <template v-else-if="result.capabilities.supportedInputs.length">
+          <p class="capabilities-title">
+            {{ t('显示器固件声明支持的输入源（点击快速填入）：') }}
+          </p>
+          <div class="capabilities-chips">
+            <div
+              v-for="val in result.capabilities.supportedInputs"
+              :key="val"
+              class="capability-chip"
+            >
+              <span class="capability-value">{{ inputValueLabel(val, 'standard') }}</span>
+              <button
+                type="button"
+                class="chip-btn"
+                :disabled="locked"
+                @click="emit('pickInput', 'local', val)"
+              >
+                {{ t('设为本机') }}
+              </button>
+              <button
+                type="button"
+                class="chip-btn"
+                :disabled="locked"
+                @click="emit('pickInput', 'peer', val)"
+              >
+                {{ t('设为对端') }}
+              </button>
+            </div>
+          </div>
+        </template>
+        <p v-else class="hint">
+          {{ t('显示器固件已声明支持标准输入切换（VCP 0x60），但未列出具体输入编号。') }}
+        </p>
+      </div>
     </div>
     <p v-if="platform !== 'darwin'" class="hint">
       {{ t('此端目前支持标准输入控制。另一端的协议和数值需独立配置，Mac 的兼容数值不能直接照搬。') }}
@@ -144,6 +192,64 @@ function select(event: Event) {
 }
 .protocol-result p {
   margin: 5px 0;
+}
+.capabilities-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.capabilities-title {
+  margin: 0 0 8px;
+  font-weight: 500;
+}
+.capabilities-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.capability-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.capability-value {
+  font-weight: 500;
+  color: var(--ink);
+}
+.chip-btn {
+  padding: 2px 6px;
+  border: 1px solid var(--soft-border);
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 11px;
+  cursor: pointer;
+}
+.chip-btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+.chip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.capabilities-warning {
+  padding: 10px 12px;
+  border: 1px solid #e5cba0;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #8b6633;
+}
+.capabilities-warning strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.capabilities-warning p {
+  margin: 0;
 }
 .protocol-advanced {
   margin-top: 12px;

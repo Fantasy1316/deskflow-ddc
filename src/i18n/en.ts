@@ -965,4 +965,16 @@ export const enMessages: Record<string, string> = {
   '协议说明': 'Protocol Notes',
   '标准方式使用 VCP 0x60；兼容方式使用 input-alt（VCP 0xF4、扩展寻址）。均需实际测试，品牌、读取成功或指令返回成功都不能单独证明可切屏。':
     'Standard uses VCP 0x60; Compatible uses input-alt (VCP 0xF4 with extended addressing). Always verify by visual testing.',
+  '该显示器固件未声明标准输入切换（VCP 0x60）':
+    'Monitor firmware does not declare standard input switching (VCP 0x60)',
+  '检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。':
+    'Vendor extended VCP 0xF4 detected, but standard 0x60 is absent. If testing fails, try "Disconnect Output to Trigger Auto-Source" above.',
+  '该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。':
+    'This monitor firmware may not support standard DDC switching. If testing fails, try "Disconnect Output to Trigger Auto-Source" above.',
+  '显示器固件声明支持的输入源（点击快速填入）：':
+    'Inputs declared by monitor firmware (click to fill):',
+  '设为本机': 'Set Local',
+  '设为对端': 'Set Peer',
+  '显示器固件已声明支持标准输入切换（VCP 0x60），但未列出具体输入编号。':
+    'Monitor firmware declares VCP 0x60 input switching, but did not list specific input codes.',
 }

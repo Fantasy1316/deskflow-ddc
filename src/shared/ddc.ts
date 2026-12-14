@@ -36,3 +36,7 @@ export function inputPresets(protocol: InputProtocol) {
         { value: 1, port: 'vga', name: 'VGA' },
       ]
 }
+export function inputValueLabel(value: number, protocol: InputProtocol = 'standard'): string {
+  const preset = inputPresets(protocol).find((p) => p.value === value)
+  return preset ? `${preset.name} (${value})` : `${value} (0x${value.toString(16).toUpperCase()})`
+}

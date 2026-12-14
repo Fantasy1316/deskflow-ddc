@@ -61,7 +61,9 @@ impl Runtime {
                 error,
             });
         }
-        let detection = Detection::new(display_id, identity, readings, saved);
+        let capabilities = self.platform.capabilities(&display_id).await;
+        let detection =
+            Detection::new(display_id, identity, readings, saved).with_capabilities(capabilities);
         let mut inner = self.inner.lock().await;
         inner.state.monitors = monitors;
         inner.state.ddc_detection = Some(detection);

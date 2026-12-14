@@ -1,4 +1,4 @@
-﻿param([ValidateSet('list','get','set','host','peer','pointer','screens','serve')][string]$Action = 'list', [string]$MonitorId = '', [int]$Value = 0, [int]$X = 0, [int]$Y = 0)
+﻿param([ValidateSet('list','get','set','capabilities','host','peer','pointer','screens','serve')][string]$Action = 'list', [string]$MonitorId = '', [int]$Value = 0, [int]$X = 0, [int]$Y = 0)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding
 Add-Type -TypeDefinition @'
@@ -96,6 +96,8 @@ public static class ScreenBridgeNative {
   [DllImport("dxva2.dll", SetLastError=true)] private static extern bool DestroyPhysicalMonitors(uint count, Physical[] monitors);
   [DllImport("dxva2.dll", SetLastError=true)] private static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr monitor, byte code, out uint type, out uint current, out uint max);
   [DllImport("dxva2.dll", SetLastError=true)] private static extern bool SetVCPFeature(IntPtr monitor, byte code, uint value);
+  [DllImport("dxva2.dll", SetLastError=true)] private static extern bool GetCapabilitiesStringLength(IntPtr monitor, out uint length);
+  [DllImport("dxva2.dll", SetLastError=true, CharSet=CharSet.Ansi)] private static extern bool CapabilitiesRequestAndCapabilitiesReply(IntPtr monitor, StringBuilder capabilities, uint length);
   [StructLayout(LayoutKind.Sequential)] public struct Input { public uint type; public InputUnion union; }
   [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public Keyboard keyboard; [FieldOffset(0)] public Mouse mouse; }
   [StructLayout(LayoutKind.Sequential)] public struct Keyboard { public ushort vk, scan; public uint flags, time; public UIntPtr extra; }
@@ -225,6 +227,34 @@ public static class ScreenBridgeNative {
     if(value.HasValue && !matched) throw new Exception("Selected monitor is not connected");
     return result;
   }
+  public static string Capabilities(string selected) {
+    string found = null;
+    Callback callback = delegate(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data) {
+      if (found != null) return true;
+      uint count; if(!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor,out count)) return true;
+      var physical=new Physical[count]; if(!GetPhysicalMonitorsFromHMONITOR(monitor,count,physical)) return true;
+      try {
+        var info=new MonitorInfo {size=Marshal.SizeOf(typeof(MonitorInfo))};
+        if(!GetMonitorInfo(monitor,ref info)) return true;
+        for(int i=0;i<count;i++) {
+          string id=info.device+"#"+i;
+          if(id==selected) {
+            uint length;
+            if(GetCapabilitiesStringLength(physical[i].handle,out length) && length>0 && length<=16384) {
+              var sb=new StringBuilder((int)length);
+              if(CapabilitiesRequestAndCapabilitiesReply(physical[i].handle,sb,length)) {
+                found=sb.ToString();
+              }
+            }
+            break;
+          }
+        }
+      } catch { } finally { DestroyPhysicalMonitors(count,physical); }
+      return true;
+    };
+    EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,callback,IntPtr.Zero);
+    return found;
+  }
 }
 '@
 function Invoke-NativeCommand([string]$Command, [string]$Monitor, [int]$InputValue, [int]$PointerX, [int]$PointerY, $Topology = $null) {
@@ -246,6 +276,7 @@ function Invoke-NativeCommand([string]$Command, [string]$Monitor, [int]$InputVal
     'screens' { $items = [ScreenBridgeNative]::Screens(); return ,@($items.ToArray()) }
     'list' { $items = [ScreenBridgeNative]::Monitors('', $null); return ,@($items.ToArray()) }
     'get' { $items = [ScreenBridgeNative]::Monitors($Monitor, $null); if ($items.Count -eq 1) { return $items[0].currentInput }; return $null }
+    'capabilities' { return [ScreenBridgeNative]::Capabilities($Monitor) }
     'set' { if ($InputValue -lt 0 -or $InputValue -gt 65535) { throw 'Invalid input value' }; [void][ScreenBridgeNative]::Monitors($Monitor, $InputValue); return @{ sent = $true } }
     'host' { [ScreenBridgeNative]::Hotkey($true); return @{ sent = $true } }
     'pointer' { [ScreenBridgeNative]::Position($PointerX, $PointerY); return @{ positioned = $true } }
@@ -262,7 +293,7 @@ try {
       try {
         if ($line.Length -gt 262144) { throw 'Native request too large' }
         $request = ConvertFrom-Json -InputObject $line
-        if ($null -eq $request.id -or $request.action -notin @('list','get','set','host','peer','pointer','screens','output-options','output-capture','output-disable','output-restore')) { throw 'Invalid native request' }
+        if ($null -eq $request.id -or $request.action -notin @('list','get','set','capabilities','host','peer','pointer','screens','output-options','output-capture','output-disable','output-restore')) { throw 'Invalid native request' }
         $result = Invoke-NativeCommand $request.action $request.monitorId $request.value $request.x $request.y $request.topology
         $response = @{ id = $request.id; ok = $true; result = $result }
       } catch { $response = @{ id = $request.id; ok = $false; error = $_.Exception.Message } }

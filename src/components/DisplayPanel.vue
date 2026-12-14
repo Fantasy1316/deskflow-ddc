@@ -152,6 +152,7 @@ const testReason = computed(() =>
             @detect="execute({ type: 'detectDdc', displayId: draft.displayId })"
             @apply="applyRecommendation"
             @protocol-changed="protocolChanged"
+            @pick-input="(target, value) => (target === 'local' ? (draft.localInput = value) : (draft.peerInput = value))"
           />
           <p v-if="saved" class="hint">
             {{ t('本机已记住此显示器的双向确认配置。') }}<button
