@@ -720,7 +720,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn automatic_commit_requires_guard_acceptance_and_failure_restores_both_outputs() {
         use std::os::unix::fs::PermissionsExt;

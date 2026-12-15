@@ -33,6 +33,24 @@ static IOReturn fakeSend(IOI2CConnectRef connection, IOOptionBits options, IOI2C
     request->result = 0;
     if (request->replyBytes) {
         uint8_t *reply = (uint8_t *)request->replyBuffer;
+        if (request->sendBytes == 6 && lastPacket[2] == 0xf3) {
+            static const char kFakeCaps[] = "(prot(monitor)vcp(60(0F 11)))";
+            uint16_t off = ((uint16_t)lastPacket[3] << 8) | lastPacket[4];
+            size_t total = strlen(kFakeCaps);
+            size_t flen = off < total ? (total - off > 16 ? 16 : total - off) : 0;
+            reply[0] = 0x6e;
+            reply[1] = (uint8_t)(0x80 | (flen + 3));
+            reply[2] = 0xe3;
+            reply[3] = (uint8_t)(off >> 8);
+            reply[4] = (uint8_t)(off & 0xff);
+            if (flen) memcpy(reply + 5, kFakeCaps + off, flen);
+            uint8_t chk = 0x50;
+            for (size_t i = 0; i < 5 + flen; ++i) chk ^= reply[i];
+            reply[5 + flen] = chk;
+            if (corruptReply) reply[5 + flen] ^= 1;
+            request->replyBytes = (uint32_t)(6 + flen);
+            return 0;
+        }
         memcpy(reply, (uint8_t[]){0x6e, 0x88, 0x02, 0, lastPacket[3], 0, 0x01, 0xff, 0, 0xd0, 0}, 11);
         reply[10] = 0x50;
         for (size_t i = 0; i < 10; ++i) reply[10] ^= reply[i];
@@ -79,6 +97,11 @@ int main(void) {
         assert(!controlInput(10, protocol, false, 0, &current, &detail));
         assert(current == -1 && detail.length && closes == 4);
         assert(releases == opens && opens == 8);
-        puts("Intel DDC simulated IOKit: protocol, corrupt replies, request errors and bus cleanup passed");
+        corruptReply = false;
+        NSString *caps = nil;
+        assert(readCapabilities(10, &caps, &detail));
+        assert([caps isEqualToString:@"(prot(monitor)vcp(60(0F 11)))"]);
+        assert(releases == opens && closes == 5);
+        puts("Intel DDC simulated IOKit: protocol, capabilities, corrupt replies, request errors and bus cleanup passed");
     }
 }

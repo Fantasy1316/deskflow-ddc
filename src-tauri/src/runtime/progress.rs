@@ -144,7 +144,7 @@ mod tests {
         remote.close();
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn scanning_a_draft_method_never_saves_it_or_touches_video_output() {
         use std::os::unix::fs::PermissionsExt;
@@ -206,7 +206,7 @@ mod tests {
         remote.close();
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn interrupted_output_switch_cannot_commit_after_emergency_recovery() {
         use std::os::unix::fs::PermissionsExt;

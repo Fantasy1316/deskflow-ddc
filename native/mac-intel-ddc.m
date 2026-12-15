@@ -158,17 +158,109 @@ static bool controlInput(io_service_t service, IntelInputProtocol protocol, bool
     return false;
 }
 
+static IOReturn sendCapabilitiesFragment(IOI2CConnectRef connection, uint16_t offset,
+                                         IOOptionBits replyType, uint8_t reply[40],
+                                         size_t *replyLen) {
+    uint8_t data[6] = {0};
+    memset(reply, 0, 40);
+    IOI2CRequest request = {0};
+    request.sendAddress = 0x6e;
+    request.sendTransactionType = kIOI2CSimpleTransactionType;
+    request.sendBuffer = (vm_address_t)data;
+    request.sendBytes = (uint32_t)intel_capabilities_packet(offset, data);
+    request.replyTransactionType = replyType;
+    request.replyAddress = 0x6f;
+    request.replySubAddress = 0x51;
+    request.replyBuffer = (vm_address_t)reply;
+    request.replyBytes = 40;
+    request.minReplyDelay = replyDelay();
+    usleep(10000);
+    IOReturn status = IOI2CSendRequest(connection, 0, &request);
+    if (status == KERN_SUCCESS) status = request.result;
+    if (status != KERN_SUCCESS) return status;
+    *replyLen = request.replyBytes;
+    const uint8_t *frag = NULL;
+    size_t fragLen = 0;
+    return sb_parse_capabilities_reply(reply, *replyLen, offset, &frag, &fragLen)
+        ? KERN_SUCCESS : kIOReturnBadMessageID;
+}
+
+static bool readCapabilities(io_service_t service, NSString **capabilities, NSString **detail) {
+    IOItemCount count = 0;
+    IOReturn status = IOFBGetI2CInterfaceCount(service, &count);
+    if (status != KERN_SUCCESS || !count || count > 64) {
+        *detail = [NSString stringWithFormat:@"显示连接未提供可用的 I²C 通道（0x%08x）", status];
+        return false;
+    }
+    const double deadline = NSProcessInfo.processInfo.systemUptime + 6.0;
+    for (IOOptionBits bus = 0; bus < count && NSProcessInfo.processInfo.systemUptime < deadline; ++bus) {
+        io_service_t interface = IO_OBJECT_NULL;
+        status = IOFBCopyI2CInterfaceForBus(service, bus, &interface);
+        if (status != KERN_SUCCESS) continue;
+        uint64_t types = transactionTypes(interface);
+        IOI2CConnectRef connection = NULL;
+        status = IOI2CInterfaceOpen(interface, 0, &connection);
+        IOObjectRelease(interface);
+        if (status != KERN_SUCCESS) continue;
+
+        const IOOptionBits replies[] = { kIOI2CDDCciReplyTransactionType, kIOI2CSimpleTransactionType };
+        NSMutableData *result = [NSMutableData dataWithCapacity:512];
+        uint16_t offset = 0;
+        const uint16_t maxBytes = 2048;
+        IOOptionBits workingType = kIOI2CNoTransactionType;
+
+        while (offset < maxBytes && NSProcessInfo.processInfo.systemUptime < deadline) {
+            bool gotFragment = false;
+            size_t fragLen = 0;
+            uint8_t reply[40] = {0};
+            for (int attempt = 0; attempt < 3 && !gotFragment && NSProcessInfo.processInfo.systemUptime < deadline; ++attempt) {
+                size_t startIdx = (workingType == kIOI2CSimpleTransactionType) ? 1 : 0;
+                size_t endIdx = (workingType == kIOI2CNoTransactionType) ? 2 : startIdx + 1;
+                for (size_t i = startIdx; i < endIdx; ++i) {
+                    if (types && !(types & (1ull << replies[i]))) continue;
+                    size_t replyLen = 0;
+                    status = sendCapabilitiesFragment(connection, offset, replies[i], reply, &replyLen);
+                    if (status == KERN_SUCCESS) {
+                        const uint8_t *frag = NULL;
+                        if (sb_parse_capabilities_reply(reply, replyLen, offset, &frag, &fragLen)) {
+                            if (fragLen > 0) [result appendBytes:frag length:fragLen];
+                            workingType = replies[i];
+                            gotFragment = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!gotFragment) break;
+            if (fragLen == 0) break;
+            offset += (uint16_t)fragLen;
+        }
+        IOI2CInterfaceClose(connection, 0);
+        if (result.length > 0) {
+            NSString *text = [[NSString alloc] initWithData:result encoding:NSASCIIStringEncoding];
+            if (!text) text = [[NSString alloc] initWithData:result encoding:NSUTF8StringEncoding];
+            if (text.length > 0) {
+                *capabilities = text;
+                return true;
+            }
+        }
+    }
+    *detail = [NSString stringWithFormat:@"Intel DDC Capabilities 读取失败（0x%08x）", status];
+    return false;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         @try {
             bool list = argc == 3 && strcmp(argv[1], "display") == 0 && strcmp(argv[2], "list") == 0;
-            IntelInputProtocol protocol;
+            bool caps = argc == 4 && strcmp(argv[1], "display") == 0 && strcmp(argv[3], "capabilities") == 0;
+            IntelInputProtocol protocol = {0, 0};
             uint16_t value = 0;
             bool write = argc == 6 && strcmp(argv[3], "set") == 0;
-            if (!list && !(argc >= 5 && strcmp(argv[1], "display") == 0 &&
+            if (!list && !caps && !(argc >= 5 && strcmp(argv[1], "display") == 0 &&
                 ((argc == 5 && strcmp(argv[3], "get") == 0) || write) &&
                 intel_input_protocol(argv[4], &protocol) && (!write || intel_input_value(argv[5], &value)))) {
-                fprintf(stderr, "Usage: intel-ddc display list | display <UUID> get input|input-alt | display <UUID> set input|input-alt <0..65535>\n");
+                fprintf(stderr, "Usage: intel-ddc display list | display <UUID> capabilities | display <UUID> get input|input-alt | display <UUID> set input|input-alt <0..65535>\n");
                 return 2;
             }
             NSArray<NSNumber *> *displays = externalDisplays();
@@ -195,6 +287,15 @@ int main(int argc, const char *argv[]) {
             if (!display) { fprintf(stderr, "选中的外接显示器当前未连接，请重新扫描；不会使用旧屏幕编号\n"); return 1; }
             io_service_t service = framebuffer(display);
             if (!service) { fprintf(stderr, "无法唯一匹配 Intel 显示器的 I²C 通道；该接口可能不支持 DDC，或存在无法区分的同型号显示器\n"); return 1; }
+            if (caps) {
+                NSString *text = nil;
+                NSString *detail = nil;
+                bool success = readCapabilities(service, &text, &detail);
+                IOObjectRelease(service);
+                if (!success) { fprintf(stderr, "%s\n", detail.UTF8String); return 1; }
+                printf("%s\n", text.UTF8String);
+                return 0;
+            }
             int current = 0;
             NSString *detail = nil;
             bool success = controlInput(service, protocol, write, value, &current, &detail);

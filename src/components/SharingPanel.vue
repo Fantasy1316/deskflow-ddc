@@ -259,7 +259,7 @@ const label = (value: string) =>
                 ? 'Linux ddcutil / I²C / DDC/CI'
                 : state.platform === 'win32'
                   ? 'Windows DXVA2 / DDC/CI'
-                  : t('Apple Silicon 原生 DDC/CI')
+                  : t('macOS 原生 DDC/CI')
             }}
           </p>
         </div>

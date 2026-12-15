@@ -203,9 +203,6 @@ impl Platform {
             return reply.as_str().and_then(crate::ddc::parse_capabilities);
         }
         if platform() == "darwin" {
-            if cfg!(target_arch = "x86_64") {
-                return None;
-            }
             let output = tokio::time::timeout(
                 Duration::from_secs(8),
                 self.run(

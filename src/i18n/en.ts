@@ -346,8 +346,8 @@ export const enMessages: Record<string, string> = {
   '已保存的输出（当前未扫描到）': 'Saved output (not currently detected)',
   '点击上方“扫描本机输出”，选择共用屏幕后一次保存即可；扫描不会停用输出或修改已保存配置。':
     'Click "Scan Local Outputs" above, select the shared display, and save. Scanning does not disable outputs or alter saved settings.',
-  'Apple Silicon Mac 使用内置的原生输出控制，无需安装其他软件。请保留 MacBook 内置屏或另一块活动屏幕；暂不支持镜像输出。':
-    'Apple Silicon Macs use built-in native output control with no extra software. Keep the MacBook screen or another active display enabled; mirrored output is unsupported.',
+  'macOS 使用内置的原生输出控制，无需安装其他软件。请保留 MacBook 内置屏或另一块活动屏幕；暂不支持镜像输出。':
+    'macOS uses built-in native output control with no extra software. Keep the MacBook screen or another active display enabled; mirrored output is unsupported.',
   '多屏或镜像模式请使用 DDC。实体键鼠或其他软件输入可能提前唤醒输出，实际寻源与恢复速度取决于设备。':
     'Use DDC for multi-monitor or mirrored setups. Physical input may wake the output early; switch speed depends on your hardware.',
   '画面仅由快捷键或按钮切换，鼠标边缘不会触发断开输出。停止共享、连接断开或主应用退出时会请求恢复本机输出。':
@@ -803,7 +803,7 @@ export const enMessages: Record<string, string> = {
   '选择程序': 'Choose Binary',
   '恢复使用内置引擎': 'Use Bundled Engine',
   '显示器控制组件': 'Display Control Component',
-  'Apple Silicon 原生 DDC/CI': 'Apple Silicon Native DDC/CI',
+  'macOS 原生 DDC/CI': 'macOS Native DDC/CI',
   '组件可用': 'Available',
   '组件未就绪': 'Unavailable',
   '组件可用不代表显示器支持 DDC 输入切换，请在“显示器与输入”中分别测试两个方向。':

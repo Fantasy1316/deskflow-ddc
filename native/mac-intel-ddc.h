@@ -32,6 +32,18 @@ static inline size_t intel_input_packet(IntelInputProtocol protocol, bool write,
     return size;
 }
 
+static inline size_t intel_capabilities_packet(uint16_t offset, uint8_t data[6]) {
+    data[0] = 0x51;
+    data[1] = 0x83;
+    data[2] = 0xf3;
+    data[3] = (uint8_t)(offset >> 8);
+    data[4] = (uint8_t)(offset & 0xff);
+    uint8_t checksum = 0x6e;
+    for (size_t i = 0; i < 5; ++i) checksum ^= data[i];
+    data[5] = checksum;
+    return 6;
+}
+
 static inline bool intel_input_value(const char *text, uint16_t *value) {
     if (!*text) return false;
     uint32_t result = 0;

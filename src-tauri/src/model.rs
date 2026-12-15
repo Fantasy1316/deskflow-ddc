@@ -219,8 +219,8 @@ impl Config {
                 "请先配置自动选源使用的本机显示输出"
             );
             ensure!(
-                cfg!(windows) || cfg!(all(target_os = "macos", target_arch = "aarch64")),
-                "自动选源兜底暂只支持 Apple Silicon macOS 和 Windows"
+                cfg!(windows) || cfg!(target_os = "macos"),
+                "自动选源兜底暂只支持 macOS 和 Windows"
             );
         }
         ensure!(

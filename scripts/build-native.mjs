@@ -92,4 +92,4 @@ execFileSync(
   { stdio: 'inherit' },
 )
 verifyMacArchitecture(destination, arch)
-console.log(`原生 DDC、快捷键和显示输出桥已编译并校验架构：${arch}。Intel 软断开仍未启用。`)
+console.log(`原生 DDC、快捷键和显示输出桥已编译并校验架构：${arch}。`)
