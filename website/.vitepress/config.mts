@@ -28,7 +28,7 @@ export default defineConfig({
           { text: '使用指南', link: '/guide/getting-started' },
           { text: '显示器切屏', link: '/guide/display-switching' },
           { text: '兼容性清单', link: '/compatibility' },
-          { text: '常见问题', link: '/guide/troubleshooting' },
+          { text: '常见问题 Q&A', link: '/faq' },
           {
             text: '下载最新版',
             link: 'https://github.com/Fantasy1316/deskflow-ddc/releases/latest',
@@ -46,7 +46,10 @@ export default defineConfig({
             },
             {
               text: '参考资料',
-              items: [{ text: '显示器切源兼容性清单', link: '/compatibility' }],
+              items: [
+                { text: '常见问题（Q&A）', link: '/faq' },
+                { text: '显示器切源兼容性清单', link: '/compatibility' },
+              ],
             },
           ],
         },
@@ -68,7 +71,7 @@ export default defineConfig({
           { text: 'Guide', link: '/en/guide/getting-started' },
           { text: 'Display Switching', link: '/en/guide/display-switching' },
           { text: 'Compatibility', link: '/en/compatibility' },
-          { text: 'Troubleshooting', link: '/en/guide/troubleshooting' },
+          { text: 'FAQ', link: '/en/faq' },
           {
             text: 'Download',
             link: 'https://github.com/Fantasy1316/deskflow-ddc/releases/latest',
@@ -86,7 +89,10 @@ export default defineConfig({
             },
             {
               text: 'Reference',
-              items: [{ text: 'Monitor Compatibility List', link: '/en/compatibility' }],
+              items: [
+                { text: 'FAQ', link: '/en/faq' },
+                { text: 'Monitor Compatibility List', link: '/en/compatibility' },
+              ],
             },
           ],
         },
