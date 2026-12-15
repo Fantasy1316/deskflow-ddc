@@ -62,7 +62,7 @@ describe('experimental output fallback', () => {
           }),
         ),
       )
-      expect(html).toContain('实验性')
+      expect(html).toContain('Auto Switch 信号切屏')
       expect(html).toContain('无需手动确认')
       expect(html).not.toContain('秒确认')
       expect(html).toContain('检测输出控制条件')

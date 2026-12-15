@@ -30,7 +30,7 @@ const check = computed(() =>
           value="signal"
           :disabled="state.platform === 'linux' || state.config.mode !== 'sharing'"
         >
-          {{ t('断开输出，触发显示器自动选源（实验性）') }}
+          {{ t('Auto Switch 信号切屏') }}
         </option>
       </select>
     </label>

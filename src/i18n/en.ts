@@ -338,7 +338,7 @@ export const enMessages: Record<string, string> = {
     'Prefer DDC when supported. Each computer can independently use DDC or Auto-Source (hybrid DDC + Signal switching is supported).',
   '如何切换共用显示器': 'How to switch the shared display',
   'DDC/CI 输入源切换（默认）': 'DDC/CI Input Switching (Default)',
-  '断开输出，触发显示器自动选源（实验性）': 'Disconnect Output to Trigger Auto-Source (Experimental)',
+  'Auto Switch 信号切屏': 'Auto Switch (Signal Fallback)',
   '请先在显示器菜单开启自动选择输入源。两端需保持联网；目标输出恢复、键鼠归属确认和原输出停用成功后自动完成切换，无需手动确认。失败时会请求恢复输出。软件无法直接读取实际输入源，显示器实体按键改源后请用明确目标的按钮校正。':
     'Enable Auto-Input Select in your monitor OSD first. Both computers must stay connected; switching completes automatically once output and input handoff succeed, and rolls back on failure. Use explicit target buttons to resync after using physical monitor buttons.',
   '允许断开的本机共用显示输出': 'Local shared display output allowed to disconnect',
@@ -967,10 +967,10 @@ export const enMessages: Record<string, string> = {
     'Standard uses VCP 0x60; Compatible uses input-alt (VCP 0xF4 with extended addressing). Always verify by visual testing.',
   '该显示器固件未声明标准输入切换（VCP 0x60）':
     'Monitor firmware does not declare standard input switching (VCP 0x60)',
-  '检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。':
-    'Vendor extended VCP 0xF4 detected, but standard 0x60 is absent. If testing fails, try "Disconnect Output to Trigger Auto-Source" above.',
-  '该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「断开输出，触发显示器自动选源」。':
-    'This monitor firmware may not support standard DDC switching. If testing fails, try "Disconnect Output to Trigger Auto-Source" above.',
+  '检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。':
+    'Vendor extended VCP 0xF4 detected, but standard 0x60 is absent. If testing fails, try "Auto Switch (Signal Fallback)" above.',
+  '该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。':
+    'This monitor firmware may not support standard DDC switching. If testing fails, try "Auto Switch (Signal Fallback)" above.',
   '显示器固件声明支持的输入源（点击快速填入）：':
     'Inputs declared by monitor firmware (click to fill):',
   '设为本机': 'Set Local',
