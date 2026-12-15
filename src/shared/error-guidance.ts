@@ -1,9 +1,11 @@
 import type { ActionFailure } from './workspace'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 export function errorGuidance(failure: ActionFailure) {
   const message = failure.message
   const summary =
-    message.split(/\r?\n/)[0]?.slice(0, 220) || t('未收到错误详情，请导出诊断日志。')
+    translateRuntimeMessage(message).split(/\r?\n/)[0]?.slice(0, 220) ||
+    t('未收到错误详情，请导出诊断日志。')
   if (/辅助功能|权限|accessibility/i.test(message))
     return {
       summary,

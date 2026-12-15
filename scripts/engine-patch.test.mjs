@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { patchEngine } from './patch-engine.mjs'
+
+const hasQmake = spawnSync('qmake', ['-v'], { stdio: 'ignore' }).status === 0
 
 // Test the actual patched sendOptions body against a small native fixture;
 // no network, display, physical input or installed application is used.
@@ -253,7 +255,7 @@ int main() {
 
 test(
   'receiver route rejects stale displays, invalid geometry and disabled configuration',
-  { skip: process.platform !== 'darwin' },
+  { skip: process.platform !== 'darwin' || !hasQmake },
   () => {
     patchedFixture(({ root, dir }) => {
       const qt = execFileSync('qmake', ['-query', 'QT_INSTALL_PREFIX'], { encoding: 'utf8' }).trim()

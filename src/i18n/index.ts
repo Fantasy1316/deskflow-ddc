@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import { enMessages } from './en'
 
 export type Locale = 'zh-CN' | 'en'
@@ -41,7 +42,6 @@ export async function syncBackendLocale(next: Locale = locale.value) {
   applyDocumentLang(next)
   if (!isTauriRuntime()) return
   try {
-    const { invoke } = await import('@tauri-apps/api/core')
     await invoke('set_locale', { locale: next })
   } catch {
     // Non-fatal in preview or older desktop host.

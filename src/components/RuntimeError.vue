@@ -4,6 +4,7 @@ import AppIcon from './AppIcon.vue'
 import { actionLabels, type ActionFailure } from '../shared/workspace'
 import { errorGuidance } from '../shared/error-guidance'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import type { Action } from '../shared/types'
 const props = defineProps<{
   failure: ActionFailure
@@ -48,7 +49,7 @@ const destination = computed(() =>
           <p>{{ guidance.advice }}</p>
           <details>
             <summary>{{ t('查看错误详情') }}</summary>
-            <pre class="copyable-text">{{ failure.message }}</pre>
+            <pre class="copyable-text">{{ translateRuntimeMessage(failure.message) }}</pre>
           </details>
           <div class="button-group">
             <button
