@@ -1,3 +1,8 @@
+---
+title: Frequently Asked Questions (FAQ)
+description: Common questions about Deskflow DDC — Apple Studio Display, DDC/CI vs Auto Switch hybrid mode, Intel Mac support, Windows lock screen control, and LAN encryption.
+---
+
 # Frequently Asked Questions (FAQ)
 
 Answers to the most common questions about Deskflow DDC. For step-by-step error recovery, see [Troubleshooting](/en/guide/troubleshooting).

@@ -1,3 +1,8 @@
+---
+title: Getting Started
+description: Set up Deskflow DDC in 5 minutes across macOS, Windows, and Ubuntu for synced monitor input switching and encrypted LAN keyboard, mouse, and file sharing.
+---
+
 # Getting Started
 
 Deskflow DDC lets you share **one external monitor + one keyboard & mouse** across two computers (macOS, Windows, or Ubuntu) over your local network.

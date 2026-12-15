@@ -1,3 +1,8 @@
+---
+title: 常见问题（Q&A）
+description: Deskflow DDC 常见问题解答：涵盖 Studio Display 支持、DDC/CI 读写差异、Auto Switch 混合切屏、Intel Mac、Windows 锁屏控制与局域网加密安全。
+---
+
 # 常见问题（Q&A）
 
 这里整理了使用 Deskflow DDC 过程中最常见的问题与解答。如果你遇到具体的报错或连接异常，也可以查看 [常见问题排查](/guide/troubleshooting)。

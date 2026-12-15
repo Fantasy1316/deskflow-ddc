@@ -1,3 +1,8 @@
+---
+title: 快速开始
+description: 5 分钟上手 Deskflow DDC：在 macOS、Windows 与 Ubuntu 间安装配对、配置 DDC/CI 或 Auto Switch 切屏并共享键鼠剪贴板与文件。
+---
+
 # 快速开始
 
 Deskflow DDC 可以让你在 **1 台共用显示器 + 2 台电脑（Mac / Windows / Ubuntu）** 之间，用一套键盘鼠标无缝切换画面、键鼠、剪贴板与文件。

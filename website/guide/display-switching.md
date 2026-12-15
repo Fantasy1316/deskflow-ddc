@@ -1,3 +1,8 @@
+---
+title: 显示器切屏与混合模式
+description: 了解 Deskflow DDC 的 DDC/CI 输入源切换、MCCS Capabilities 探测、Auto Switch 信号切屏以及一端 DDC + 一端信号切屏的混合模式。
+---
+
 # 显示器切屏与混合模式
 
 不同品牌和接口的显示器对 DDC/CI 的支持差异很大。Deskflow DDC 提供两种切屏方式，并且**允许两台电脑独立选择**（混合模式）。

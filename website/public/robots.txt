@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fantasy1316.github.io/deskflow-ddc/sitemap.xml

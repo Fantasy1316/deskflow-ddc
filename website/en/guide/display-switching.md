@@ -1,3 +1,8 @@
+---
+title: Display Switching & Hybrid Mode
+description: Learn how Deskflow DDC switches monitor inputs using DDC/CI (VCP 0x60 / 0xF4), MCCS Capabilities probing, Auto Switch signal fallback, and Hybrid Mode.
+---
+
 # Display Switching & Hybrid Mode
 
 Monitor DDC/CI behavior varies widely across brands, cables, and docks. Deskflow DDC supports two switching methods and lets **each computer choose independently** (Hybrid Mode).
