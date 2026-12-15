@@ -501,9 +501,14 @@ impl Engine {
             );
         }
         let mut command = Command::new(binary);
+        // Deskflow DDC already verifies no conflicting engine is active via
+        // assert_no_running_engine(). Skipping Qt's QSharedMemory single-instance
+        // check avoids false exit status 5 (s_exitDuplicate) when macOS's 32-slot
+        // System V shared memory limit (kern.sysv.shmmni) is exhausted across
+        // per-session TMPDIRs.
         command
             .arg(if c.role == "host" { "server" } else { "client" })
-            .args(["--settings"])
+            .args(["--new-instance", "--settings"])
             .arg(settings)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
