@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
 import { locale, t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import type { LogEntry } from '../shared/types'
 defineProps<{ logs: LogEntry[]; busy: boolean; storageError: string | null; preview: boolean }>()
 defineEmits<{ export: []; openFolder: []; openConfig: [] }>()
@@ -69,7 +70,7 @@ const time = (value: string) =>
               :name="log.level === 'error' ? 'alert' : log.level === 'success' ? 'check' : 'clock'"
               :size="18"
           /></span>
-          <p class="copyable-text">{{ log.message }}</p>
+          <p class="copyable-text">{{ translateRuntimeMessage(log.message) }}</p>
           <time :datetime="log.time">{{ time(log.time) }}</time>
         </li>
       </ol>

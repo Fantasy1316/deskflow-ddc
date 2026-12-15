@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { isEnglish, locale, setLocale, t, toggleLocale } from '../src/i18n'
 import { enMessages } from '../src/i18n/en'
+import { translateRuntimeMessage } from '../src/i18n/runtime-messages'
 import { diagnoseDdcIssue } from '../src/shared/ddc-diagnosis'
 import { errorGuidance } from '../src/shared/error-guidance'
 import { stageLabels } from '../src/shared/switch-progress'
@@ -103,5 +104,28 @@ describe('i18n', () => {
 
     expect(missing).toEqual([])
     expect(badPlaceholders).toEqual([])
+  })
+
+  it('translates backend runtime activity log messages in English mode', () => {
+    setLocale('zh-CN')
+    expect(translateRuntimeMessage('键鼠已切换')).toBe('键鼠已切换')
+
+    setLocale('en')
+    expect(translateRuntimeMessage('键鼠已切换')).toBe('Keyboard & mouse switched')
+    expect(
+      translateRuntimeMessage('共享已停止，已请求恢复显示输出；请以显示器实际画面为准'),
+    ).toBe('Sharing stopped and display output restore requested; check your actual monitor screen')
+    expect(
+      translateRuntimeMessage('来自 192.168.17.144:61807 的连接结束：对端连接已断开'),
+    ).toBe('Connection from 192.168.17.144:61807 closed: Peer connection closed')
+    expect(
+      translateRuntimeMessage(
+        '已完成输出与键鼠切换，无需手动确认；若显示器未自动选源，可重试或恢复输出。软件无法直接读取实际输入源。',
+      ),
+    ).toContain('Output and keyboard/mouse switched')
+    expect(translateRuntimeMessage('已与 DESKTOP-SQN5V9I 建立加密连接')).toBe(
+      'Encrypted connection established with DESKTOP-SQN5V9I',
+    )
+    setLocale('zh-CN')
   })
 })
