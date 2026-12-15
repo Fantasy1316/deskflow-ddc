@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 
 const props = defineProps<{ lang: 'zh' | 'en' }>()
+
+// Interactive live switch demo state (mac vs win)
+const activeHost = ref<'mac' | 'win'>('mac')
+function toggleDemo() {
+  activeHost.value = activeHost.value === 'mac' ? 'win' : 'mac'
+}
 
 const copy = computed(() =>
   props.lang === 'en'
@@ -36,22 +42,25 @@ const copy = computed(() =>
           },
         ],
         hardwareHeading: 'Built for real cables, docks, and monitor firmware',
-        hybridTag: 'Hybrid Switching',
+        hybridTag: 'Hybrid Switching · Interactive Demo',
         hybridTitle: 'Mix DDC/CI and Auto Switch across two computers',
         hybridBody:
-          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port blocks DDC writes, you do not have to give up. Keep DDC/CI on the side that works and enable Auto Switch signal fallback on the other — both sides coordinate automatically.',
+          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port blocks DDC writes, keep DDC/CI on the side that works and enable Auto Switch signal fallback on the other. Click either computer or press the keycap below to see how both sides coordinate.',
         hybridLeft: 'Windows · DP',
-        hybridLeftMode: 'DDC/CI 0x60',
+        hybridLeftMode: 'DDC/CI 0x60 · Input 15',
         hybridCenter: 'Shared Monitor',
         hybridRight: 'macOS · HDMI',
-        hybridRightMode: 'Auto Switch',
+        hybridRightMode: 'Auto Switch · Signal',
+        activeScreenMac: 'Showing macOS · Input on macOS',
+        activeScreenWin: 'Showing Windows · Input on Windows',
+        demoAction: 'Simulate hotkey switch',
         capsTag: 'Capabilities Probe',
         capsTitle: 'Read firmware-declared inputs before guessing numbers',
         capsBody:
           'Apple Silicon Mac, Intel Mac, Windows, and Linux all probe the monitor’s MCCS Capabilities string. Supported input codes appear as one-click chips; if VCP 0x60 is missing, the app tells you immediately.',
         capsSampleLabel: 'Firmware probe · T2224r',
-        capsChipA: '0x01 · VGA / Input 1',
-        capsChipB: '0x03 · DP / Input 3',
+        capsChipA: '0x01 · Input 1',
+        capsChipB: '0x03 · Input 3',
         specsHeading: 'Platform support and architecture',
         specs: [
           {
@@ -80,8 +89,10 @@ const copy = computed(() =>
             detail: 'Need only a hotkey to switch monitor inputs (such as PC + game console)? Run locally without pairing or networking.',
           },
         ],
-        footerNote: 'Not sure if your monitor supports DDC/CI input switching?',
-        compatLink: 'Browse Monitor Compatibility List',
+        ctaTitle: 'Ready to simplify your dual-computer desk?',
+        ctaLead: 'Free and open-source under MIT. Download for macOS, Windows, or Ubuntu and pair over your local network in minutes.',
+        ctaDownload: 'Download Latest Release',
+        compatLink: 'Monitor Compatibility List',
         faqLink: 'Read FAQ',
         guideHref: withBase('/en/guide/getting-started'),
         compatHref: withBase('/en/compatibility'),
@@ -117,15 +128,18 @@ const copy = computed(() =>
           },
         ],
         hardwareHeading: '为真实线缆、扩展坞与显示器固件而设计',
-        hybridTag: '混合切屏模式',
+        hybridTag: '混合切屏模式 · 点击体验',
         hybridTitle: '两端可独立选择 DDC/CI 与 Auto Switch',
         hybridBody:
-          '桌面环境里最常见的是“单向 DDC 失败”：例如 Windows DP 口能顺利切过去，但 Mac 内置 HDMI 口或扩展坞屏蔽了 DDC 写入。Deskflow DDC 允许能走 DDC 的一端保持 DDC，另一端单独开启 Auto Switch 信号切屏，两端自动协同。',
+          '桌面环境里最常见的是“单向 DDC 失败”：例如 Windows DP 口能顺利切过去，但 Mac 内置 HDMI 口或扩展坞屏蔽了 DDC 写入。两端可各自独立选切屏方式并自动协同——点击下方设备或快捷键按钮体验切换过程。',
         hybridLeft: 'Windows · DP',
-        hybridLeftMode: 'DDC/CI 0x60',
+        hybridLeftMode: 'DDC/CI 0x60 · 输入源 15',
         hybridCenter: '共用显示器',
         hybridRight: 'macOS · HDMI',
-        hybridRightMode: 'Auto Switch',
+        hybridRightMode: 'Auto Switch 信号切屏',
+        activeScreenMac: '当前画面：macOS · 键鼠归属：macOS',
+        activeScreenWin: '当前画面：Windows · 键鼠归属：Windows',
+        demoAction: '试按切屏快捷键',
         capsTag: 'Capabilities 探测',
         capsTitle: '直接读取固件声明的输入源，告别盲猜数字',
         capsBody:
@@ -161,9 +175,11 @@ const copy = computed(() =>
             detail: '不需要共享键鼠（例如电脑 + 游戏主机）时，单台电脑安装即可用快捷键在多个输入源之间切换。',
           },
         ],
-        footerNote: '不确定你的显示器是否支持 DDC/CI 切源？',
-        compatLink: '查看显示器兼容性清单',
-        faqLink: '阅读常见问题 Q&A',
+        ctaTitle: '准备整理你的双机桌面了吗？',
+        ctaLead: '基于 MIT 协议免费开源。支持 macOS、Windows 与 Ubuntu，几分钟内即可在局域网完成配对。',
+        ctaDownload: '前往 GitHub 下载最新版',
+        compatLink: '显示器兼容性清单',
+        faqLink: '常见问题 Q&A',
         guideHref: withBase('/guide/getting-started'),
         compatHref: withBase('/compatibility'),
         faqHref: withBase('/faq'),
@@ -175,7 +191,7 @@ const dashboardSrc = withBase('/dashboard.jpg')
 
 <template>
   <div class="df-home">
-    <!-- Hero: Calm editorial intro + immediate product window -->
+    <!-- Hero: Swiss editorial intro + immediate product window -->
     <section class="df-hero">
       <div class="df-container">
         <div class="df-hero-head">
@@ -193,10 +209,16 @@ const dashboardSrc = withBase('/dashboard.jpg')
               target="_blank"
               rel="noopener noreferrer"
             >
+              <svg class="df-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16" />
+              </svg>
               {{ copy.primaryBtn }}
             </a>
             <a class="df-btn df-btn-secondary" :href="copy.guideHref">
               {{ copy.secondaryBtn }}
+              <svg class="df-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14m-6-6l6 6-6 6" />
+              </svg>
             </a>
             <div class="df-keycap-strip" :aria-label="copy.shortcutLabel">
               <kbd>Ctrl</kbd><span class="df-plus">+</span><kbd>Alt</kbd><span class="df-plus">+</span><kbd>F10</kbd>
@@ -223,7 +245,7 @@ const dashboardSrc = withBase('/dashboard.jpg')
       </div>
     </section>
 
-    <!-- Section 1: 3-step editorial ledger (no boxed cards) -->
+    <!-- Section 1: 3-step editorial ledger -->
     <section class="df-section">
       <div class="df-container">
         <div class="df-section-head">
@@ -240,7 +262,7 @@ const dashboardSrc = withBase('/dashboard.jpg')
       </div>
     </section>
 
-    <!-- Section 2: Asymmetric hardware craft showcase -->
+    <!-- Section 2: Interactive hybrid switching + real firmware probe -->
     <section class="df-section df-section-tinted">
       <div class="df-container">
         <div class="df-section-head">
@@ -251,21 +273,42 @@ const dashboardSrc = withBase('/dashboard.jpg')
             <span class="df-mono-label">{{ copy.hybridTag }}</span>
             <h3>{{ copy.hybridTitle }}</h3>
             <p>{{ copy.hybridBody }}</p>
-            <div class="df-route-diagram" aria-hidden="true">
-              <div class="df-route-node">
+
+            <div class="df-route-diagram" role="group" :aria-label="copy.hybridTitle">
+              <button
+                type="button"
+                :class="['df-route-node', { active: activeHost === 'win' }]"
+                :aria-pressed="activeHost === 'win'"
+                @click="activeHost = 'win'"
+              >
                 <strong>{{ copy.hybridLeft }}</strong>
                 <span>{{ copy.hybridLeftMode }}</span>
+              </button>
+              <span :class="['df-route-line', { active: activeHost === 'win' }]" aria-hidden="true"></span>
+              <div class="df-route-node df-route-center" aria-live="polite">
+                <span class="df-status-dot" aria-hidden="true"></span>
+                <div>
+                  <strong>{{ copy.hybridCenter }}</strong>
+                  <span>{{ activeHost === 'mac' ? copy.activeScreenMac : copy.activeScreenWin }}</span>
+                </div>
               </div>
-              <span class="df-route-line"></span>
-              <div class="df-route-node df-route-center">
-                <span class="df-status-dot"></span>
-                <strong>{{ copy.hybridCenter }}</strong>
-              </div>
-              <span class="df-route-line"></span>
-              <div class="df-route-node">
+              <span :class="['df-route-line', { active: activeHost === 'mac' }]" aria-hidden="true"></span>
+              <button
+                type="button"
+                :class="['df-route-node', { active: activeHost === 'mac' }]"
+                :aria-pressed="activeHost === 'mac'"
+                @click="activeHost = 'mac'"
+              >
                 <strong>{{ copy.hybridRight }}</strong>
                 <span>{{ copy.hybridRightMode }}</span>
-              </div>
+              </button>
+            </div>
+
+            <div class="df-demo-footer">
+              <button type="button" class="df-demo-trigger" @click="toggleDemo">
+                <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F10</kbd>
+                <span>{{ copy.demoAction }}</span>
+              </button>
             </div>
           </div>
 
@@ -286,7 +329,7 @@ const dashboardSrc = withBase('/dashboard.jpg')
       </div>
     </section>
 
-    <!-- Section 3: Platform specification table -->
+    <!-- Section 3: Platform specification ledger + Deep bottom CTA -->
     <section class="df-section">
       <div class="df-container">
         <div class="df-section-head">
@@ -302,11 +345,27 @@ const dashboardSrc = withBase('/dashboard.jpg')
           </div>
         </div>
 
-        <div class="df-bottom-bar">
-          <span>{{ copy.footerNote }}</span>
-          <div class="df-bottom-links">
-            <a :href="copy.compatHref">{{ copy.compatLink }} →</a>
-            <a :href="copy.faqHref">{{ copy.faqLink }} →</a>
+        <div class="df-cta-band">
+          <div class="df-cta-copy">
+            <h2>{{ copy.ctaTitle }}</h2>
+            <p>{{ copy.ctaLead }}</p>
+          </div>
+          <div class="df-cta-actions">
+            <a
+              class="df-btn df-btn-primary"
+              href="https://github.com/Fantasy1316/deskflow-ddc/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg class="df-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16" />
+              </svg>
+              {{ copy.ctaDownload }}
+            </a>
+            <div class="df-cta-sublinks">
+              <a :href="copy.compatHref">{{ copy.compatLink }} →</a>
+              <a :href="copy.faqHref">{{ copy.faqLink }} →</a>
+            </div>
           </div>
         </div>
       </div>

@@ -12,15 +12,16 @@
 
   --df-bg: #f7f7f5;
   --df-surface: #ffffff;
-  --df-surface-subtle: #f1f2ee;
-  --df-ink: #16211c;
-  --df-ink-2: #4b5a52;
-  --df-ink-3: #707f77;
-  --df-line: rgba(22, 33, 28, 0.1);
-  --df-line-strong: rgba(22, 33, 28, 0.18);
+  --df-surface-subtle: #f0f2ee;
+  --df-ink: #141f1a;
+  --df-ink-2: #415048;
+  --df-ink-3: #55645c;
+  --df-line: rgba(20, 31, 26, 0.1);
+  --df-line-strong: rgba(20, 31, 26, 0.2);
   --df-accent: #1f513d;
-  --df-accent-hover: #173d2e;
+  --df-accent-hover: #163b2c;
   --df-accent-soft: rgba(31, 81, 61, 0.08);
+  --df-focus: #1f513d;
   --df-shadow: 0 20px 48px rgba(16, 28, 22, 0.08), 0 2px 8px rgba(16, 28, 22, 0.04);
 }
 
@@ -32,15 +33,16 @@
 
   --df-bg: #111513;
   --df-surface: #171c19;
-  --df-surface-subtle: #1c221f;
+  --df-surface-subtle: #1e2521;
   --df-ink: #eef2ef;
-  --df-ink-2: #a9b5ae;
-  --df-ink-3: #7c8982;
-  --df-line: rgba(238, 242, 239, 0.09);
-  --df-line-strong: rgba(238, 242, 239, 0.18);
+  --df-ink-2: #b4c0b9;
+  --df-ink-3: #8c9a92;
+  --df-line: rgba(238, 242, 239, 0.1);
+  --df-line-strong: rgba(238, 242, 239, 0.2);
   --df-accent: #52b88e;
   --df-accent-hover: #66c9a0;
-  --df-accent-soft: rgba(82, 184, 142, 0.12);
+  --df-accent-soft: rgba(82, 184, 142, 0.14);
+  --df-focus: #66c9a0;
   --df-shadow: 0 24px 56px rgba(0, 0, 0, 0.45);
 }
 
@@ -54,10 +56,27 @@ html {
   font-feature-settings: 'tnum' 1;
 }
 
+.df-home a:focus-visible,
+.df-home button:focus-visible {
+  outline: 2px solid var(--df-focus);
+  outline-offset: 2px;
+}
+
 .df-container {
   max-width: 1120px;
   margin: 0 auto;
   padding: 0 24px;
+}
+
+.df-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 /* Hero */
@@ -83,8 +102,8 @@ html {
 
 .df-status-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--df-accent);
   flex-shrink: 0;
@@ -120,16 +139,18 @@ html {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 44px;
+  gap: 8px;
+  min-height: 44px;
   padding: 0 20px;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
+  cursor: pointer;
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
+    background-color 0.18s ease-out,
+    border-color 0.18s ease-out,
+    color 0.18s ease-out;
 }
 
 .df-btn-primary {
@@ -176,7 +197,8 @@ html {
   color: var(--df-ink-3);
 }
 
-.df-keycap-strip kbd {
+.df-keycap-strip kbd,
+.df-demo-trigger kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -316,7 +338,7 @@ html {
 /* Asymmetric 2-column hardware craft section */
 .df-split-grid {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
+  grid-template-columns: 1.4fr 1fr;
   gap: 24px;
 }
 
@@ -332,6 +354,7 @@ html {
 .df-mono-label {
   font-family: var(--vp-font-family-mono);
   font-size: 12px;
+  font-weight: 500;
   color: var(--df-accent);
   margin-bottom: 12px;
 }
@@ -351,21 +374,38 @@ html {
   color: var(--df-ink-2);
 }
 
-/* Hybrid route diagram */
+/* Interactive hybrid route diagram */
 .df-route-diagram {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 28px;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 24px;
 }
 
 .df-route-node {
   flex: 1;
+  min-height: 64px;
   padding: 12px 14px;
   border: 1px solid var(--df-line-strong);
   border-radius: 8px;
   background: var(--df-surface);
+  text-align: left;
+  transition:
+    border-color 0.18s ease-out,
+    background-color 0.18s ease-out;
+}
+
+button.df-route-node {
+  cursor: pointer;
+}
+
+button.df-route-node:hover {
+  border-color: var(--df-accent);
+}
+
+button.df-route-node.active {
+  border-color: var(--df-accent);
+  background: var(--df-accent-soft);
 }
 
 .df-route-node strong {
@@ -384,19 +424,53 @@ html {
 }
 
 .df-route-center {
+  flex: 1.2;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-color: var(--df-accent);
-  background: var(--df-accent-soft);
+  gap: 10px;
+  border-color: var(--df-line-strong);
+  background: var(--df-surface-subtle);
 }
 
 .df-route-line {
-  width: 24px;
-  height: 1px;
+  align-self: center;
+  width: 20px;
+  height: 2px;
   background: var(--df-line-strong);
   flex-shrink: 0;
+  transition: background-color 0.18s ease-out;
+}
+
+.df-route-line.active {
+  background: var(--df-accent);
+}
+
+.df-demo-footer {
+  margin-top: 16px;
+}
+
+.df-demo-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--df-line-strong);
+  border-radius: 8px;
+  background: var(--df-surface);
+  color: var(--df-ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease-out,
+    background-color 0.18s ease-out,
+    color 0.18s ease-out;
+}
+
+.df-demo-trigger:hover {
+  border-color: var(--df-accent);
+  background: var(--df-accent-soft);
+  color: var(--df-ink);
 }
 
 /* Firmware probe readout */
@@ -485,30 +559,59 @@ html {
   color: var(--df-ink-2);
 }
 
-/* Bottom bar */
-.df-bottom-bar {
+/* Deep Bottom CTA band */
+.df-cta-band {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 32px;
+  gap: 32px;
+  margin-top: 48px;
+  padding: 32px;
+  border: 1px solid var(--df-line-strong);
+  border-radius: 12px;
+  background: var(--df-surface);
+}
+
+.df-cta-copy {
+  max-width: 520px;
+}
+
+.df-cta-copy h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--df-ink);
+}
+
+.df-cta-copy p {
+  margin: 10px 0 0;
   font-size: 14px;
+  line-height: 1.65;
   color: var(--df-ink-2);
 }
 
-.df-bottom-links {
+.df-cta-actions {
   display: flex;
-  gap: 24px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
-.df-bottom-links a {
+.df-cta-sublinks {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+}
+
+.df-cta-sublinks a {
   color: var(--df-accent);
   font-weight: 500;
   text-decoration: none;
 }
 
-.df-bottom-links a:hover {
+.df-cta-sublinks a:hover {
   text-decoration: underline;
 }
 
@@ -531,6 +634,13 @@ html {
     grid-template-columns: 1fr;
     gap: 8px;
   }
+  .df-cta-band {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .df-cta-actions {
+    align-items: flex-start;
+  }
 }
 
 @media (max-width: 640px) {
@@ -551,8 +661,17 @@ html {
     align-items: stretch;
   }
   .df-route-line {
-    width: 1px;
+    width: 2px;
     height: 16px;
     margin: 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-home *,
+  .df-home *::before,
+  .df-home *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
