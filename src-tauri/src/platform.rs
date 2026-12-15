@@ -202,6 +202,22 @@ impl Platform {
                 .ok()?;
             return reply.as_str().and_then(crate::ddc::parse_capabilities);
         }
+        if platform() == "darwin" {
+            if cfg!(target_arch = "x86_64") {
+                return None;
+            }
+            let output = tokio::time::timeout(
+                Duration::from_secs(8),
+                self.run(
+                    self.mac_ddc_helper(),
+                    &["display".into(), id.into(), "capabilities".into()],
+                ),
+            )
+            .await
+            .ok()?
+            .ok()?;
+            return crate::ddc::parse_capabilities(&output);
+        }
         None
     }
     async fn list_using(

@@ -145,6 +145,76 @@ static int writingOperation(DDCTransport *transport, DDCPacket *packet, UInt16 n
     return 0;
 }
 
+static int capabilitiesOperation(DDCTransport *transport) {
+    NSMutableData *result = [NSMutableData dataWithCapacity:512];
+    uint16_t offset = 0;
+    const uint16_t maxBytes = 2048;
+    const int maxRetries = 4;
+
+    while (offset < maxBytes) {
+        UInt8 req[5];
+        req[0] = 0x83;
+        req[1] = 0xF3;
+        req[2] = (UInt8)((offset >> 8) & 0xFF);
+        req[3] = (UInt8)(offset & 0xFF);
+        req[4] = 0x6E ^ DEFAULT_INPUT_ADDRESS ^ req[0] ^ req[1] ^ req[2] ^ req[3];
+
+        bool gotFragment = false;
+        size_t fragLen = 0;
+        UInt8 reply[64];
+
+        for (int attempt = 0; attempt < maxRetries; ++attempt) {
+            usleep(DDC_WAIT);
+            IOReturn werr = IOAVServiceWriteI2C(transport->service, transport->chipAddress, DEFAULT_INPUT_ADDRESS, req, sizeof(req));
+            if (werr) {
+                usleep(50000);
+                continue;
+            }
+            memset(reply, 0, sizeof(reply));
+            usleep(50000);
+            IOReturn rerr = IOAVServiceReadI2C(transport->service, transport->chipAddress, DEFAULT_INPUT_ADDRESS, reply, 40);
+            if (rerr) {
+                continue;
+            }
+            const uint8_t *frag = NULL;
+            if (sb_parse_capabilities_reply(reply, 40, offset, &frag, &fragLen)) {
+                if (fragLen > 0) {
+                    [result appendBytes:frag length:fragLen];
+                }
+                gotFragment = true;
+                break;
+            }
+        }
+
+        if (!gotFragment) {
+            if (offset == 0) {
+                writeToStdOut(@"DDC capabilities read failed.\n");
+                return EXIT_FAILURE;
+            }
+            break;
+        }
+        if (fragLen == 0) {
+            break;
+        }
+        offset += (uint16_t)fragLen;
+    }
+
+    if ([result length] == 0) {
+        writeToStdOut(@"DDC capabilities empty.\n");
+        return EXIT_FAILURE;
+    }
+    NSString *caps = [[NSString alloc] initWithData:result encoding:NSASCIIStringEncoding];
+    if (caps == nil) {
+        caps = [[NSString alloc] initWithData:result encoding:NSUTF8StringEncoding];
+    }
+    if (caps == nil) {
+        writeToStdOut(@"DDC capabilities decode failed.\n");
+        return EXIT_FAILURE;
+    }
+    writeToStdOut([NSString stringWithFormat:@"%@\n", caps]);
+    return EXIT_SUCCESS;
+}
+
 static UInt8 attrCodeFromCommand(char *command) {
     if (STR_EQ(command, "luminance") || STR_EQ(command, "l")) { return LUMINANCE; }
     else if (STR_EQ(command, "contrast") || STR_EQ(command, "c")) { return CONTRAST; }
@@ -185,7 +255,7 @@ int main(int argc, char** argv) {
     argv += 1;
     argc -= 1;
 
-	if (argc < 2) {
+	if (argc < 1 || (argc == 1 && !STR_EQ(argv[0], "capabilities"))) {
 		printUsage();
 		return argc && STR_EQ(argv[0], "help") ? 1 : 0;
 	}
@@ -263,6 +333,10 @@ int main(int argc, char** argv) {
     if (transport.service == NULL) {
         writeToStdOut(@"Could not find a suitable external display.\n");
         return EXIT_FAILURE;
+    }
+
+    if (argc >= 1 && STR_EQ(argv[0], "capabilities")) {
+        return capabilitiesOperation(&transport);
     }
 
     if (argc < 2) {
