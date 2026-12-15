@@ -1,3 +1,8 @@
+---
+title: Monitor Compatibility List
+description: Community-verified monitor DDC/CI VCP input codes, brand OSD tips, and Auto Switch hybrid mode notes for Deskflow DDC.
+---
+
 # Monitor Compatibility List
 
 Community-verified monitor DDC/CI input codes and Auto Switch signal fallback notes.

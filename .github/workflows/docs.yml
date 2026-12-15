@@ -34,8 +34,6 @@ jobs:
       - name: Install website dependencies
         working-directory: website
         run: pnpm install --ignore-workspace
-      - name: Sync monitor compatibility list
-        run: cp docs/COMPATIBILITY.md website/compatibility.md
       - name: Build VitePress site
         working-directory: website
         run: pnpm build
