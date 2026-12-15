@@ -123,7 +123,7 @@ If your monitor or cable blocks DDC/CI, you can disable the active video output 
 
 | Platform            | Requirements & Limitations                                                           |
 | ------------------- | ------------------------------------------------------------------------------------ |
-| Apple Silicon macOS | No BetterDisplay required; requires a built-in or second active screen (no mirroring). |
+| macOS (Apple Silicon / Intel) | No BetterDisplay required; requires a built-in or second active screen (no mirroring). |
 | Windows             | Single active external display only; multi-monitor/mirror/built-in screens unsupported. |
 | Intel macOS / Ubuntu | Not supported; use DDC mode.                                                        |
 
