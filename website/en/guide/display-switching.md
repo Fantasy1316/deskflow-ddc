@@ -5,7 +5,7 @@ description: Learn how Deskflow DDC switches monitor inputs using DDC/CI (VCP 0x
 
 # Display Switching & Hybrid Mode
 
-Monitor DDC/CI behavior varies widely across brands, cables, and docks. Deskflow DDC supports two switching methods and lets **each computer choose independently** (Hybrid Mode).
+Monitor DDC/CI behavior varies widely across brands, cables, and docks. Deskflow DDC supports three switching methods and lets **each computer choose independently** across pure DDC, Peer DDC Proxy, and Hybrid Mode.
 
 ## Method 1: DDC/CI Input Switching (Default)
 
@@ -23,7 +23,18 @@ Sends VCP commands directly over the video cable (I²C):
 | HDMI 1 / 2 | `17` / `18` | `0x11` / `0x12` |
 | USB-C / DP Alt Mode | `27` (or `15` / `16` / `26`) | `0x1B` |
 
-## Method 2: Auto Switch (Signal Fallback)
+## Method 2: Peer DDC Proxy (Delegate to Peer)
+
+When Computer A supports DDC/CI cleanly but Computer B cannot send DDC (for example, over a Mac HDMI port, USB-C dock, or restricted driver), select **Peer DDC Proxy** on Computer B:
+
+- **How it works**: Computer B skips local monitor setup completely. Once connected over LAN, both switch directions (A → B and B → A) and input-source reads are routed to Computer A.
+- **Benefits**: Faster switching with no display disconnect or window rearrangement.
+- **Guided Upgrade & One-Click Revert**:
+  - If Computer B connects using **Auto Switch** and detects that Computer A already has DDC/CI configured, the Dashboard offers a non-blocking **Switch & Reconnect** banner to upgrade to Peer DDC Proxy in one click.
+  - If your monitor ignores DDC commands on an inactive port or bounces back to the previous input, Deskflow DDC detects it and offers a one-click **Revert to Auto Switch** button (remembering your preference per peer so it never nags again).
+- **Requirements**: Full Sharing mode only; requires the peer to use DDC/CI and a monitor that accepts DDC on inactive inputs (disabling `DP Deep Sleep` in the monitor OSD often helps).
+
+## Method 3: Auto Switch (Signal Fallback)
 
 When a port, dock, or monitor firmware ignores DDC writes, use **Auto Switch (Signal Fallback)**:
 

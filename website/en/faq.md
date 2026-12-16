@@ -24,7 +24,9 @@ Three common reasons:
 **Often yes.** Many monitors do not support reading `0x60` but still honor write commands. Enter the port codes manually (e.g. DP1=`15`, HDMI1=`17`, USB-C=`27`) and visually test both directions in **Display & Input**.
 
 ### Q: One computer switches fine via DDC, but the other cannot switch back. What should I do?
-Use **Hybrid Mode**: keep **DDC/CI Input Switching** on the side that works, and choose **Auto Switch (Signal Fallback)** on the other computer. Both sides coordinate automatically.
+You have two built-in options depending on your monitor firmware:
+1. **Peer DDC Proxy (Recommended first)**: On the non-DDC computer, choose **Peer DDC Proxy** (no local display setup needed). Once connected over LAN, both switch directions are delegated to the DDC-capable peer — faster switching with no window rearrangement.
+2. **Hybrid Mode (Auto Switch fallback)**: If your monitor ignores DDC commands on inactive ports or bounces back, switch the non-DDC side to **Auto Switch (Signal Fallback)** (Deskflow DDC also offers a one-click revert banner on the Dashboard and remembers your preference per peer).
 
 ### Q: Does Intel Mac support DDC Capabilities probing and Auto Switch signal fallback?
 **Yes.** Both Apple Silicon and Intel Macs (macOS 14+) include native DDC/CI, MCCS `0xF3` Capabilities probing, and Auto Switch signal fallback with no BetterDisplay required.
@@ -49,6 +51,9 @@ Edge crossing defaults to **Off** on fresh installs. Stop sharing on the Host, o
 ---
 
 ## Security & Updates
+
+### Q: Is the 6-digit short pairing code secure?
+**Yes.** The 6-digit code is strictly ephemeral for initial pairing (3-minute TTL, auto-invalidated and regenerated after 5 consecutive wrong attempts, using 10,000-round SHA-256 key stretching with mutual AES-256-GCM verification). Once verified, the Host automatically provisions a full **256-bit long-term key (`SB1-`)** stored in each OS keychain/Credential Manager for all subsequent sessions.
 
 ### Q: Do my keystrokes, clipboard, or files go through any cloud server?
 **Never.** Everything runs strictly peer-to-peer over your local network. The control channel uses 256-bit pre-shared keys with AES-256-GCM encryption, and the input engine verifies pinned TLS fingerprints.

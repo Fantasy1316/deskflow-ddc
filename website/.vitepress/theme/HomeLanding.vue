@@ -21,14 +21,14 @@ const copy = computed(() =>
         shortcutLabel: 'Default switch shortcut',
         shortcutMeta: 'Switches monitor input & cursor focus together',
         windowCaption: 'Deskflow DDC Workspace · live link latency, active input source, and peer status',
-        windowPills: ['DDC/CI 0x60 / 0xF4', 'Auto Switch', 'AES-256-GCM LAN'],
+        windowPills: ['DDC/CI 0x60 / 0xF4', 'Peer DDC Proxy', 'Auto Switch', '6-Digit Pairing'],
         flowHeading: 'What happens in one keypress',
         flowSub: 'Three coordinated steps keep video and input aligned instead of leaving your cursor on a blank screen.',
         steps: [
           {
             num: '01',
             title: 'Switch the monitor input',
-            body: 'Sends standard VCP 0x60 or compatible 0xF4 commands directly over the display cable. On ports that block DDC, soft-disconnects output to trigger the monitor’s Auto Switch.',
+            body: 'Sends standard VCP 0x60 or compatible 0xF4 commands over the display cable. When one side lacks DDC, delegate switching to the DDC-capable peer (Peer DDC Proxy) or fall back to Auto Switch signal switching.',
           },
           {
             num: '02',
@@ -42,10 +42,10 @@ const copy = computed(() =>
           },
         ],
         hardwareHeading: 'Built for real cables, docks, and monitor firmware',
-        hybridTag: 'Hybrid Switching · Interactive Demo',
-        hybridTitle: 'Mix DDC/CI and Auto Switch across two computers',
+        hybridTag: 'Hybrid & Proxy Switching · Interactive Demo',
+        hybridTitle: 'Mix DDC/CI, Peer DDC Proxy, and Auto Switch across two computers',
         hybridBody:
-          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port blocks DDC writes, keep DDC/CI on the side that works and enable Auto Switch signal fallback on the other. Click either computer or press the keycap below to see how both sides coordinate.',
+          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port or dock blocks DDC, keep DDC/CI on Windows and either delegate switching via Peer DDC Proxy (skipping local monitor setup) or enable Auto Switch signal fallback — with one-click upgrade & revert right in the workspace.',
         hybridLeft: 'Windows · DP',
         hybridLeftMode: 'DDC/CI 0x60 · Input 15',
         hybridCenter: 'Shared Monitor',
@@ -66,22 +66,22 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: 'Native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, and native Auto Switch output control — no BetterDisplay required.',
+            detail: 'Immersive native Overlay titlebar, native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, Peer DDC Proxy, and Auto Switch — no BetterDisplay required.',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 Installer & Portable',
-            detail: 'DXVA2 DDC/CI & Capabilities probe, Auto Switch signal fallback, and optional Windows Service for lock screen and UAC control.',
+            detail: 'Frameless immersive UI, DXVA2 DDC/CI & Capabilities probe, Peer DDC Proxy, Auto Switch signal fallback, and optional Windows Service for lock screen and UAC control.',
           },
           {
             name: 'Ubuntu 24.04',
             meta: 'x86_64 & ARM64 · X11 Beta',
-            detail: 'Uses ddcutil for input switching and capabilities probing, packaged as .deb with XDG autostart.',
+            detail: 'Uses ddcutil for input switching and capabilities probing (plus Peer DDC Proxy), packaged as .deb with XDG autostart.',
           },
           {
             name: 'Security & Privacy',
             meta: 'Local Network Only',
-            detail: '256-bit pre-shared pairing key, AES-256-GCM encrypted control channel, pinned TLS fingerprints, and redacted diagnostic exports.',
+            detail: '6-digit ephemeral pairing codes (3-min TTL, 5-attempt lockout) that automatically provision a 256-bit long-term key, AES-256-GCM control channel, pinned TLS fingerprints, and redacted logs.',
           },
           {
             name: 'Display-Only Mode',
@@ -107,14 +107,14 @@ const copy = computed(() =>
         shortcutLabel: '默认协同切屏快捷键',
         shortcutMeta: '同步切换显示器输入源与键鼠焦点',
         windowCaption: 'Deskflow DDC 工作台 · 实时显示局域网延迟、键鼠归属与当前画面来源',
-        windowPills: ['DDC/CI 0x60 / 0xF4', 'Auto Switch 信号切屏', 'AES-256-GCM 局域网直连'],
+        windowPills: ['DDC/CI 0x60 / 0xF4', '对端代理 DDC', 'Auto Switch 信号切屏', '6 位短码配对'],
         flowHeading: '按一次快捷键，背后完成三件事',
         flowSub: '画面切换与键鼠归属由同一套状态机协同，避免切完画面键盘却还留在另一台电脑。',
         steps: [
           {
             num: '01',
             title: '切换显示器输入源',
-            body: '优先通过视频线发送标准 VCP 0x60 或兼容 0xF4 指令；遇到硬件屏蔽 DDC 的接口，可自动改用 Auto Switch 信号切屏触发显示器自动选源。',
+            body: '优先通过视频线发送标准 VCP 0x60 或兼容 0xF4 指令；单端不支持 DDC 时，支持委托对端代理 DDC 切屏，或降级为 Auto Switch 信号切屏。',
           },
           {
             num: '02',
@@ -128,10 +128,10 @@ const copy = computed(() =>
           },
         ],
         hardwareHeading: '为真实线缆、扩展坞与显示器固件而设计',
-        hybridTag: '混合切屏模式 · 点击体验',
-        hybridTitle: '两端可独立选择 DDC/CI 与 Auto Switch',
+        hybridTag: '混合与代理切屏 · 点击体验',
+        hybridTitle: '支持 DDC/CI、对端代理 DDC 与 Auto Switch 自由组合',
         hybridBody:
-          '桌面环境里最常见的是“单向 DDC 失败”：例如 Windows DP 口能顺利切过去，但 Mac 内置 HDMI 口或扩展坞屏蔽了 DDC 写入。两端可各自独立选切屏方式并自动协同——点击下方设备或快捷键按钮体验切换过程。',
+          '遇到“单向 DDC 失败”（如 Windows DP 口支持 DDC，但 Mac HDMI 口或扩展坞不支持）时，无 DDC 一端可选择「由对端代理 DDC 切屏」（免配本机显示器，统一由支持 DDC 的一端代理双向切屏）或「Auto Switch 信号切屏」，联网后还支持工作台一键升级与失败一键退回。',
         hybridLeft: 'Windows · DP',
         hybridLeftMode: 'DDC/CI 0x60 · 输入源 15',
         hybridCenter: '共用显示器',
@@ -152,22 +152,22 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: '内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测与 Auto Switch 信号切屏，无需安装 BetterDisplay。',
+            detail: '沉浸式原生 Overlay 标题栏，内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测、对端代理 DDC 与 Auto Switch 信号切屏，无需安装 BetterDisplay。',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 安装版 / 便携版',
-            detail: '支持 DXVA2 DDC/CI 探测、Auto Switch 信号切屏，以及可选 Windows 后台服务（支持操作锁屏密码与 UAC 界面）。',
+            detail: '无边框沉浸式界面，支持 DXVA2 DDC/CI 探测、对端代理 DDC、Auto Switch 信号切屏，以及可选 Windows 后台服务（支持操作锁屏密码与 UAC 界面）。',
           },
           {
             name: 'Ubuntu 24.04',
             meta: 'x86_64 & ARM64 · X11 Beta',
-            detail: '通过 ddcutil 驱动切源与能力探测，提供 .deb 安装包与 XDG 开机自启。',
+            detail: '通过 ddcutil 驱动切源与能力探测（亦支持由对端代理 DDC 切屏），提供 .deb 安装包与 XDG 开机自启。',
           },
           {
             name: '加密与隐私',
             meta: '纯局域网直连',
-            detail: '256 位预共享配对密钥、AES-256-GCM 加密控制信道、TLS 证书指纹双向校验，诊断日志自动脱敏。',
+            detail: '6 位数字临时短配对码（3 分钟有效、连续输错 5 次自动刷新）自动下发 256 位长期密钥，AES-256-GCM 加密控制信道与 TLS 指纹双向校验，日志自动脱敏。',
           },
           {
             name: '仅切换显示器模式',

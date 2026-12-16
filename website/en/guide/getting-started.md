@@ -34,10 +34,10 @@ Grab the latest build from [GitHub Releases](https://github.com/Fantasy1316/desk
 
 Make sure both machines are on the same LAN:
 
-1. **Host (Keyboard & Mouse connected here)**: Choose **Connected to this computer**, save, and click **Wait for Connection**.
-2. **Client (Receiving control)**: Choose **Connected to another computer**, click **Find Devices** (or enter hostname/IP manually), paste the Host's pairing code, and click **Pair & Start Sharing**.
+1. **Host (Keyboard & Mouse connected here)**: Choose **Connected to this computer**, save, and click **Wait for Connection**. A **6-digit pairing code** (valid for 3 minutes, refreshable anytime) appears automatically.
+2. **Client (Receiving control)**: Choose **Connected to another computer**, click **Find Devices** (or enter hostname/IP manually), enter the **6-digit code** (legacy `SB1-` keys are also supported), and click **Pair & Start Sharing**.
 
-The 256-bit key is saved in your OS keychain / Credential Manager automatically for future sessions.
+Once verified, the Host automatically provisions a 256-bit long-term encryption key stored in your OS keychain / Credential Manager for seamless future reconnects.
 
 ## 4. Configure Display Switching
 
@@ -47,7 +47,7 @@ Open **Display & Input**:
 2. Click **Detect Protocol** — if your monitor reports MCCS Capabilities, clickable **Set Local / Set Peer** chips appear automatically.
 3. Save the mapping and visually verify both switch directions.
 
-> If your monitor firmware blocks DDC writes, switch the method to **Auto Switch (Signal Fallback)** — see [Display Switching & Hybrid Mode](/en/guide/display-switching).
+> If **Detect Protocol** cannot read a local input source, a guidance card appears right below with one-click buttons to switch to **Auto Switch (Signal Fallback)** (auto-selecting your external output if only one is available) or **Peer DDC Proxy** — see [Display Switching & Hybrid Mode](/en/guide/display-switching).
 
 ## 5. Default Hotkeys
 
