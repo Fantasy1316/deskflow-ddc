@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DdcDetection, InputProtocol, ProtocolChoice } from '../../shared/types'
+import type { Config, DdcDetection, InputProtocol, ProtocolChoice } from '../../shared/types'
 import { inputValueLabel, protocolName } from '../../shared/ddc'
+import { canUseAutoSwitch, shouldSuggestDdcFallback } from '../../shared/display-guidance'
 import { t } from '../../i18n'
 const choice = defineModel<ProtocolChoice>('choice', { required: true })
 const autoProtocol = defineModel<InputProtocol>('autoProtocol', { required: true })
 const props = defineProps<{
   platform: string
+  mode?: Config['mode']
+  displayMethod?: Config['displayMethod']
   displayId: string
   detection?: DdcDetection | null
   locked: boolean
@@ -16,10 +19,20 @@ const emit = defineEmits<{
   apply: [protocol: InputProtocol]
   protocolChanged: [previous: InputProtocol, next: InputProtocol]
   pickInput: [target: 'local' | 'peer', value: number]
+  chooseMethod: [method: 'signal' | 'peer-ddc']
 }>()
 const result = computed(() =>
   props.detection?.displayId === props.displayId ? props.detection : null,
 )
+const showFallbackGuide = computed(() =>
+  shouldSuggestDdcFallback({
+    mode: props.mode ?? 'sharing',
+    displayMethod: props.displayMethod ?? 'ddc',
+    displayId: props.displayId,
+    detection: props.detection,
+  }),
+)
+const allowAutoSwitch = computed(() => canUseAutoSwitch(props.platform, props.mode ?? 'sharing'))
 const current = computed(() => (choice.value === 'auto' ? autoProtocol.value : choice.value))
 function apply() {
   if (!result.value?.recommended) return
@@ -149,6 +162,33 @@ function select(event: Event) {
           {{ t('显示器固件已声明支持标准输入切换（VCP 0x60），但未列出具体输入编号。') }}
         </p>
       </div>
+      <div v-if="showFallbackGuide" class="fallback-guide" role="note">
+        <strong>{{ t('未读取到本机显示器输入源') }}</strong>
+        <p>
+          {{
+            t('未读取到本机显示器输入源，可能受线缆、扩展坞或显示器固件限制；你可以先改用其他切屏方式，也可以继续手动填写测试。')
+          }}
+        </p>
+        <div class="fallback-actions">
+          <button
+            v-if="allowAutoSwitch"
+            type="button"
+            class="button primary compact"
+            :disabled="locked"
+            @click="emit('chooseMethod', 'signal')"
+          >
+            {{ t('一键改用 Auto Switch 信号切屏') }}
+          </button>
+          <button
+            type="button"
+            class="button secondary compact"
+            :disabled="locked"
+            @click="emit('chooseMethod', 'peer-ddc')"
+          >
+            {{ t('改用对端代理 DDC 切屏') }}
+          </button>
+        </div>
+      </div>
     </div>
     <p v-if="platform !== 'darwin'" class="hint">
       {{ t('此端目前支持标准输入控制。另一端的协议和数值需独立配置，Mac 的兼容数值不能直接照搬。') }}
@@ -250,6 +290,28 @@ function select(event: Event) {
 }
 .capabilities-warning p {
   margin: 0;
+}
+.fallback-guide {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--soft-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.fallback-guide strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.fallback-guide p {
+  margin: 0 0 10px;
+  color: var(--ink-secondary);
+}
+.fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .protocol-advanced {
   margin-top: 12px;

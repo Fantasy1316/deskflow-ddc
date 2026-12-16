@@ -1,23 +1,63 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import type { Action } from '../shared/types'
 import WorkspaceOverview from './dashboard/WorkspaceOverview.vue'
 import DisplaySourcePicker from './dashboard/DisplaySourcePicker.vue'
 import type { Snapshot } from '../shared/types'
 import { deviceName, pictureCommandLabel, shortDeviceName } from '../shared/workspace'
+import {
+  dismissPeerDdcUpgrade,
+  getDismissedPeerDdcPeers,
+  hasPeerDdcInactiveFailure,
+  shouldRecommendPeerDdcUpgrade,
+  type SwitchDisplayMethodResult,
+} from '../shared/display-guidance'
 import { t } from '../i18n'
 const props = defineProps<{
   state: Snapshot
   busy: boolean
+  switchingMethod?: boolean
   displayConfigured: boolean
+  failureMessage?: string | null
+  switchDisplayMethod?: (target: 'peer-ddc' | 'signal') => Promise<SwitchDisplayMethodResult>
 }>()
-defineEmits<{
+const emit = defineEmits<{
   navigate: [page: string]
+  openDisplayPreset: [method: 'signal' | 'peer-ddc']
   switch: [target: 'local' | 'peer']
   lockPeer: []
   action: [action: Action]
 }>()
+const dismissedPeers = ref<string[]>(getDismissedPeerDdcPeers())
+const showPeerDdcUpgrade = computed(() =>
+  shouldRecommendPeerDdcUpgrade(props.state, dismissedPeers.value),
+)
+const showPeerDdcRevert = computed(() =>
+  hasPeerDdcInactiveFailure(props.state, props.failureMessage),
+)
+const peerLabel = computed(() => shortDeviceName(props.state.peer?.name) || t('另一台电脑'))
+function ignoreUpgrade() {
+  const peerId = props.state.peer?.id
+  if (!peerId) return
+  dismissedPeers.value = dismissPeerDdcUpgrade(peerId)
+}
+async function upgradeToPeerDdc() {
+  if (!props.switchDisplayMethod) return
+  await props.switchDisplayMethod('peer-ddc')
+}
+async function revertToAutoSwitch() {
+  const peerId = props.state.peer?.id
+  if (peerId) dismissedPeers.value = dismissPeerDdcUpgrade(peerId)
+  if (!props.switchDisplayMethod) {
+    emit('openDisplayPreset', 'signal')
+    return
+  }
+  const result = await props.switchDisplayMethod('signal')
+  if (result.needsDisplaySetup) {
+    emit('openDisplayPreset', 'signal')
+  }
+}
 const displayOnly = computed(() => props.state.config.mode === 'display-only')
 const ready = computed(() =>
   displayOnly.value ? props.state.running : props.state.engine === 'ready' && props.state.connected,
@@ -115,6 +155,56 @@ const shortcut = computed(() =>
       >
         {{ t('停用显示器切换') }}
       </button>
+    </div>
+    <div v-if="showPeerDdcUpgrade" class="guidance-banner upgrade" role="status">
+      <div class="guidance-copy">
+        <strong>{{ t('可升级为「由对端代理 DDC 切屏」') }}</strong>
+        <p>
+          {{
+            t('检测到对端（{peerName}）已启用 DDC/CI 切屏。改为「由对端代理 DDC 切屏」可缩短切屏黑屏时间并避免窗口重排。', {
+              peerName: peerLabel,
+            })
+          }}
+        </p>
+      </div>
+      <div class="guidance-actions">
+        <button
+          type="button"
+          class="button primary compact"
+          :disabled="busy || switchingMethod"
+          @click="upgradeToPeerDdc"
+        >
+          {{ switchingMethod ? t('正在切换并重连…') : t('一键切换并重连') }}
+        </button>
+        <button
+          type="button"
+          class="button secondary compact"
+          :disabled="busy || switchingMethod"
+          @click="ignoreUpgrade"
+        >
+          {{ t('暂不切换') }}
+        </button>
+      </div>
+    </div>
+    <div v-else-if="showPeerDdcRevert" class="guidance-banner revert" role="alert">
+      <div class="guidance-copy">
+        <strong>{{ t('代理 DDC 切屏未生效？可一键改回 Auto Switch') }}</strong>
+        <p>
+          {{
+            t('检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Auto Switch 信号切屏」。')
+          }}
+        </p>
+      </div>
+      <div class="guidance-actions">
+        <button
+          type="button"
+          class="button primary compact"
+          :disabled="busy || switchingMethod"
+          @click="revertToAutoSwitch"
+        >
+          {{ switchingMethod ? t('正在切换并重连…') : t('改回 Auto Switch 信号切屏') }}
+        </button>
+      </div>
     </div>
     <WorkspaceOverview
       :state="state"
@@ -236,5 +326,43 @@ const shortcut = computed(() =>
   gap: 18px;
   justify-content: space-between;
   flex-wrap: wrap;
+}
+.guidance-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--soft-border);
+  background: var(--soft);
+}
+.guidance-banner.revert {
+  border-color: #e5cba0;
+  background: #fffaf0;
+}
+.guidance-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.guidance-copy strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.guidance-copy p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.6;
+}
+.guidance-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 </style>

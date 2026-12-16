@@ -3,6 +3,10 @@ import type { Action, Config, Snapshot } from '../shared/types'
 import { defaultConfig } from '../shared/config'
 import { initializeBridge } from './bridge-state'
 import { displayMappingValid, saveThenStart, type ActionFailure } from '../shared/workspace'
+import {
+  switchDisplayMethodAndReconnect,
+  type SwitchDisplayMethodResult,
+} from '../shared/display-guidance'
 import { t } from '../i18n'
 
 function previewSnapshot(): Snapshot {
@@ -165,6 +169,34 @@ export function useBridge() {
     runExclusive((ticket) =>
       saveThenStart((action) => perform(action, ticket), config, pairingCode),
     )
+  const switchingDisplayMethod = shallowRef(false)
+  async function switchDisplayMethod(
+    targetMethod: 'peer-ddc' | 'signal',
+  ): Promise<SwitchDisplayMethodResult> {
+    if (busy.value || switchingDisplayMethod.value) return { ok: false }
+    let outcome: SwitchDisplayMethodResult = { ok: false }
+    switchingDisplayMethod.value = true
+    try {
+      await runExclusive(async (ticket) => {
+        outcome = await switchDisplayMethodAndReconnect(
+          (action) => perform(action, ticket),
+          () => state.value,
+          targetMethod,
+        )
+        return outcome.ok
+      })
+      if (outcome.ok) {
+        notify(
+          targetMethod === 'peer-ddc'
+            ? t('已切换为「由对端代理 DDC 切屏」并正在重新连接')
+            : t('已改回「Auto Switch 信号切屏」并正在重新连接'),
+        )
+      }
+      return outcome
+    } finally {
+      switchingDisplayMethod.value = false
+    }
+  }
   const displayConfigured = computed(() => displayMappingValid(state.value.config))
   onMounted(async () => {
     try {
@@ -199,5 +231,7 @@ export function useBridge() {
     dismissFailure,
     act,
     saveAndStart,
+    switchDisplayMethod,
+    switchingDisplayMethod,
   }
 }

@@ -32,8 +32,15 @@ const {
   dismissFailure,
   act,
   saveAndStart,
+  switchDisplayMethod,
+  switchingDisplayMethod,
 } = useBridge()
 const page = shallowRef('dashboard')
+const displayPreset = shallowRef<'signal' | 'peer-ddc' | null>(null)
+function openDisplayWithPreset(method: 'signal' | 'peer-ddc') {
+  displayPreset.value = method
+  page.value = 'display'
+}
 const seenError = shallowRef<string | null>(null)
 const hasUnreadError = computed(() => !!state.value.lastError && state.value.lastError !== seenError.value)
 const pageScroll = ref<HTMLDivElement | null>(null)
@@ -327,9 +334,13 @@ onBeforeUnmount(() => {
             v-else-if="page === 'dashboard'"
             :state="state"
             :busy="busy"
+            :switching-method="switchingDisplayMethod"
             :display-configured="displayConfigured"
+            :failure-message="failure?.message ?? null"
+            :switch-display-method="switchDisplayMethod"
             @action="act"
             @navigate="page = $event"
+            @open-display-preset="openDisplayWithPreset"
             @switch="act({ type: 'switch', target: $event })"
             @lock-peer="act({ type: 'lockPeer' })"
           />
@@ -345,6 +356,8 @@ onBeforeUnmount(() => {
             :state="state"
             :busy="busy"
             :execute="act"
+            :preset-method="displayPreset"
+            @clear-preset="displayPreset = null"
             @action="act"
           />
           <DisplayOnlySettings

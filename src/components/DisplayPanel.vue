@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { outputUnavailableReason } from '../shared/output-selection'
+import { findSingleAvailableOutput } from '../shared/display-guidance'
 import AppIcon from './AppIcon.vue'
 import InputSourceField from './InputSourceField.vue'
 import DisplayTestStep from './DisplayTestStep.vue'
@@ -13,8 +14,13 @@ import { displayMappingValid, type ActionRunner } from '../shared/workspace'
 import type { Action, Snapshot } from '../shared/types'
 import { t } from '../i18n'
 import { followProjectLink, projectLinks } from '../transport/project-links'
-const props = defineProps<{ state: Snapshot; busy: boolean; execute: ActionRunner }>()
-const emit = defineEmits<{ action: [action: Action] }>()
+const props = defineProps<{
+  state: Snapshot
+  busy: boolean
+  execute: ActionRunner
+  presetMethod?: 'signal' | 'peer-ddc' | null
+}>()
+const emit = defineEmits<{ action: [action: Action]; clearPreset: [] }>()
 const { draft, value } = useConfigDraft(() => props.state.config)
 const { protocol, saved, restoreSaved, applyRecommendation, protocolChanged, selectDisplay } =
   useDdcSetup(() => props.state, draft)
@@ -31,10 +37,32 @@ const valid = computed(() => displayMappingValid(value()) && !outputInvalid.valu
 function scan(method = draft.displayMethod) {
   return props.execute({ type: 'scanDisplays', method })
 }
-function methodChanged(method: 'ddc' | 'signal' | 'peer-ddc') {
-  if (method === 'signal') draft.crossScreenVideo = 'manual'
+async function methodChanged(method: 'ddc' | 'signal' | 'peer-ddc') {
+  if (method === 'signal') {
+    draft.crossScreenVideo = 'manual'
+    const ok = await scan('signal')
+    if (ok && !draft.outputId) {
+      const single = findSingleAvailableOutput(props.state)
+      if (single) draft.outputId = single.id
+    }
+    return
+  }
   if (method !== 'peer-ddc') void scan(method)
 }
+async function chooseFallbackMethod(method: 'signal' | 'peer-ddc') {
+  if (locked.value) return
+  draft.displayMethod = method
+  await methodChanged(method)
+}
+watch(
+  () => props.presetMethod,
+  (preset) => {
+    if (!preset) return
+    emit('clearPreset')
+    if (!locked.value) void chooseFallbackMethod(preset)
+  },
+  { immediate: true },
+)
 const selected = computed(() => props.state.monitors.find((m) => m.id === draft.displayId))
 const peerName = computed(() =>
   displayOnly.value ? t('另一输入设备') : props.state.peer?.name || t('另一台电脑'),
@@ -154,6 +182,8 @@ const testReason = computed(() =>
             v-model:choice="draft.ddcProtocol"
             v-model:auto-protocol="draft.ddcAutoProtocol"
             :platform="state.platform"
+            :mode="state.config.mode"
+            :display-method="draft.displayMethod"
             :display-id="draft.displayId"
             :detection="state.ddcDetection"
             :locked="locked"
@@ -161,6 +191,7 @@ const testReason = computed(() =>
             @apply="applyRecommendation"
             @protocol-changed="protocolChanged"
             @pick-input="(target, value) => (target === 'local' ? (draft.localInput = value) : (draft.peerInput = value))"
+            @choose-method="chooseFallbackMethod"
           />
           <p v-if="saved" class="hint">
             {{ t('本机已记住此显示器的双向确认配置。') }}<button

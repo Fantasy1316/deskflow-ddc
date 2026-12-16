@@ -1013,4 +1013,24 @@ export const enMessages: Record<string, string> = {
     'Peer DDC Proxy enabled — make sure the other computer is configured with DDC/CI',
   '由对端代理 DDC': 'Delegated via Peer DDC',
   '对端代理': 'Peer Proxy',
+  '未读取到本机显示器输入源': 'Could not read local monitor input source',
+  '未读取到本机显示器输入源，可能受线缆、扩展坞或显示器固件限制；你可以先改用其他切屏方式，也可以继续手动填写测试。':
+    'Could not read the local monitor input source (likely due to cable, dock, or monitor firmware limits). You can switch to another method below, or enter values manually to test.',
+  '一键改用 Auto Switch 信号切屏': 'Switch to Auto Switch (Signal Fallback)',
+  '改用对端代理 DDC 切屏': 'Use Peer DDC Proxy',
+  '已切换为「由对端代理 DDC 切屏」并正在重新连接':
+    'Switched to Peer DDC Proxy and reconnecting',
+  '已改回「Auto Switch 信号切屏」并正在重新连接':
+    'Reverted to Auto Switch (Signal Fallback) and reconnecting',
+  '可升级为「由对端代理 DDC 切屏」': 'Upgrade available: Peer DDC Proxy',
+  '检测到对端（{peerName}）已启用 DDC/CI 切屏。改为「由对端代理 DDC 切屏」可缩短切屏黑屏时间并避免窗口重排。':
+    '{peerName} already has DDC/CI enabled. Switching to "Peer DDC Proxy" reduces black-screen delay and avoids window rearrangement.',
+  '正在切换并重连…': 'Switching & reconnecting…',
+  '一键切换并重连': 'Switch & Reconnect',
+  '暂不切换': 'Not Now',
+  '代理 DDC 切屏未生效？可一键改回 Auto Switch':
+    'Peer DDC switch did not take effect? Revert to Auto Switch',
+  '检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Auto Switch 信号切屏」。':
+    'Detected an inactive-port failure or monitor bounce-back during Peer DDC switching. Your monitor may ignore DDC on inactive inputs — you can revert to "Auto Switch (Signal Fallback)".',
+  '改回 Auto Switch 信号切屏': 'Revert to Auto Switch',
 }
