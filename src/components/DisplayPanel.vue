@@ -31,9 +31,9 @@ const valid = computed(() => displayMappingValid(value()) && !outputInvalid.valu
 function scan(method = draft.displayMethod) {
   return props.execute({ type: 'scanDisplays', method })
 }
-function methodChanged(method: 'ddc' | 'signal') {
-  draft.crossScreenVideo = 'manual'
-  void scan(method)
+function methodChanged(method: 'ddc' | 'signal' | 'peer-ddc') {
+  if (method === 'signal') draft.crossScreenVideo = 'manual'
+  if (method !== 'peer-ddc') void scan(method)
 }
 const selected = computed(() => props.state.monitors.find((m) => m.id === draft.displayId))
 const peerName = computed(() =>
@@ -58,13 +58,20 @@ const testReason = computed(() =>
         <h1>{{ t('显示器与输入') }}</h1>
         <p>
           {{
-            draft.displayMethod === 'signal'
-              ? t('选择切屏方式、扫描并选择共用输出，最后一次保存；自动选源需两端配合。')
-              : t('先确认显示器，再设置输入源，最后验证两个方向的实际画面。')
+            draft.displayMethod === 'peer-ddc'
+              ? t('本机免配显示器，连接后将由支持 DDC 的对端统一执行双向切屏。')
+              : draft.displayMethod === 'signal'
+                ? t('选择切屏方式、扫描并选择共用输出，最后一次保存；自动选源需两端配合。')
+                : t('先确认显示器，再设置输入源，最后验证两个方向的实际画面。')
           }}
         </p>
       </div>
-      <button class="button secondary" :disabled="locked" @click="scan()">
+      <button
+        v-if="draft.displayMethod !== 'peer-ddc'"
+        class="button secondary"
+        :disabled="locked"
+        @click="scan()"
+      >
         <AppIcon name="refresh" :size="16" />{{
           draft.displayMethod === 'signal' ? t('扫描本机输出') : t('扫描显示器')
         }}
@@ -247,8 +254,12 @@ const testReason = computed(() =>
       </template>
       <div v-else class="panel form-footer">
         <span>{{
-          outputInvalid ||
-          (dirty ? t('扫描并选择共用输出后，一次保存即可') : t('两端需分别选择各自的共用显示输出'))
+          draft.displayMethod === 'peer-ddc'
+            ? dirty
+              ? t('保存后即可开始共享，连接后由对端执行切屏')
+              : t('已启用对端代理 DDC 切屏，请确保另一台电脑已配置 DDC/CI')
+            : outputInvalid ||
+              (dirty ? t('扫描并选择共用输出后，一次保存即可') : t('两端需分别选择各自的共用显示输出'))
         }}</span>
         <button type="submit" class="button primary" :disabled="locked || !dirty || !valid">
           {{ t('保存切屏设置') }}

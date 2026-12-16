@@ -19,7 +19,7 @@ const check = computed(() =>
     <div class="panel-heading">
       <div>
         <h2>{{ t('切屏方式') }}</h2>
-        <p>{{ t('支持 DDC 时优先使用 DDC。两端可独立选择 DDC 或自动选源（支持一端 DDC + 一端信号切屏的混合模式）。') }}</p>
+        <p>{{ t('支持 DDC 时优先使用 DDC。两端可独立选择 DDC、自动选源或由对端代理 DDC 切屏。') }}</p>
       </div>
     </div>
     <label class="field">
@@ -32,9 +32,26 @@ const check = computed(() =>
         >
           {{ t('Auto Switch 信号切屏') }}
         </option>
+        <option
+          value="peer-ddc"
+          :disabled="state.config.mode !== 'sharing'"
+        >
+          {{ t('由对端代理 DDC 切屏') }}
+        </option>
       </select>
     </label>
-    <template v-if="method === 'signal'">
+    <template v-if="method === 'peer-ddc'">
+      <div class="inline-info" role="status">
+        <strong>{{ t('已就绪，连接后由支持 DDC 的对端执行切屏') }}</strong>
+        <p>
+          {{ t('适用于本机不支持 DDC（如 HDMI、扩展坞或驱动受限）的场景。本机免配显示器，两端联网后统一委托另一台支持 DDC 的电脑执行双向切屏。') }}
+        </p>
+        <p>
+          {{ t('注意：需显示器支持从非活动输入口接收 DDC 指令；若切不回来，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」。') }}
+        </p>
+      </div>
+    </template>
+    <template v-else-if="method === 'signal'">
       <div class="inline-info" role="note">
         {{ t('请先在显示器菜单开启自动选择输入源。两端需保持联网；目标输出恢复、键鼠归属确认和原输出停用成功后自动完成切换，无需手动确认。失败时会请求恢复输出。软件无法直接读取实际输入源，显示器实体按键改源后请用明确目标的按钮校正。') }}
       </div>

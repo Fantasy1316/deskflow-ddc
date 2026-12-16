@@ -732,6 +732,9 @@ impl Runtime {
             !state.running || method == state.config.display_method,
             "请停止共享后扫描另一种切屏方式"
         );
+        if method == DisplayMethod::PeerDdc {
+            return Ok(());
+        }
         if method == DisplayMethod::Signal {
             let outputs = self.platform.output_list().await?;
             self.inner.lock().await.state.output_displays = outputs;
@@ -896,7 +899,7 @@ impl Runtime {
         }
         self.binary(&c)?;
         ensure!(
-            c.display_method == DisplayMethod::Signal || state.dependencies.display_control,
+            c.display_method != DisplayMethod::Ddc || state.dependencies.display_control,
             "原生显示器桥未准备，请检查安装包"
         );
         ensure!(
@@ -1260,6 +1263,19 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
             && shortcut.ends_with("F12")),
         "Windows 无法注册 F12 全局快捷键；请在提供端改为 Ctrl + Alt + F10 后重新连接"
     );
+    let any_peer_ddc =
+        c.display_method == DisplayMethod::PeerDdc || peer.display_method == DisplayMethod::PeerDdc;
+    if any_peer_ddc {
+        ensure!(
+            !(c.display_method == DisplayMethod::PeerDdc
+                && peer.display_method == DisplayMethod::PeerDdc),
+            "两端都选择了“由对端代理 DDC 切屏”，至少需要一端启用 DDC/CI 切屏"
+        );
+        ensure!(
+            c.display_method == DisplayMethod::Ddc || peer.display_method == DisplayMethod::Ddc,
+            "“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Auto Switch 信号切屏搭配使用"
+        );
+    }
     let any_signal =
         c.display_method == DisplayMethod::Signal || peer.display_method == DisplayMethod::Signal;
     let host_video = if c.role == "host" {
@@ -1277,6 +1293,7 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
     );
     ensure!(
         any_signal
+            || any_peer_ddc
             || (c.local_input == Some(peer.peer_input) && c.peer_input == Some(peer.local_input)),
         "两端输入源映射不对应"
     );
@@ -1497,6 +1514,54 @@ mod tests {
         // Non-manual video on host is rejected in hybrid mode
         c.cross_screen_video = "follow".into();
         assert!(validate_peer(&c, id, None, &p).is_err());
+    }
+
+    #[test]
+    fn peer_ddc_proxy_pairs_only_with_ddc_and_skips_reciprocal_input_check() {
+        let id = uuid::Uuid::new_v4();
+
+        // Local DDC + Peer PeerDdc (even with 0/0 inputs on PeerDdc and non-manual video)
+        let mut p = peer();
+        p.display_method = DisplayMethod::PeerDdc;
+        p.local_input = 0;
+        p.peer_input = 0;
+        let mut c = Config {
+            display_method: DisplayMethod::Ddc,
+            local_input: Some(17),
+            peer_input: Some(15),
+            cross_screen_video: "follow".into(),
+            ..Config::default()
+        };
+        assert!(validate_peer(&c, id, None, &p).is_ok());
+
+        // Local PeerDdc + Peer DDC
+        c.display_method = DisplayMethod::PeerDdc;
+        c.local_input = None;
+        c.peer_input = None;
+        p.display_method = DisplayMethod::Ddc;
+        p.local_input = 15;
+        p.peer_input = 17;
+        assert!(validate_peer(&c, id, None, &p).is_ok());
+
+        // PeerDdc + PeerDdc rejected
+        p.display_method = DisplayMethod::PeerDdc;
+        p.local_input = 0;
+        p.peer_input = 0;
+        let err = validate_peer(&c, id, None, &p).unwrap_err().to_string();
+        assert!(err.contains("至少需要一端启用 DDC/CI"), "unexpected: {err}");
+
+        // PeerDdc + Signal rejected
+        p.display_method = DisplayMethod::Signal;
+        p.cross_screen_video = "manual".into();
+        let err = validate_peer(&c, id, None, &p).unwrap_err().to_string();
+        assert!(err.contains("不能与 Auto Switch 信号切屏搭配使用"), "unexpected: {err}");
+
+        // Signal + PeerDdc rejected
+        c.display_method = DisplayMethod::Signal;
+        c.cross_screen_video = "manual".into();
+        p.display_method = DisplayMethod::PeerDdc;
+        let err = validate_peer(&c, id, None, &p).unwrap_err().to_string();
+        assert!(err.contains("不能与 Auto Switch 信号切屏搭配使用"), "unexpected: {err}");
     }
 
     #[test]

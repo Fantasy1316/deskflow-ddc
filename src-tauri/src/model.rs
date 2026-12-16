@@ -53,6 +53,7 @@ pub enum DisplayMethod {
     #[default]
     Ddc,
     Signal,
+    PeerDdc,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -143,6 +144,11 @@ impl Config {
                 self.cross_screen_video == "manual",
                 "自动选源兜底仅允许快捷键或按钮切换画面"
             );
+        } else if self.display_method == DisplayMethod::PeerDdc {
+            ensure!(
+                self.mode == OperationMode::Sharing,
+                "由对端代理 DDC 切屏仅支持完整共享模式"
+            );
         }
         ensure!(
             clean(&self.device_name, 48) && !self.device_name.trim().is_empty(),
@@ -168,7 +174,7 @@ impl Config {
             "显示器或引擎路径无效"
         );
         ensure!(
-            self.display_method == DisplayMethod::Signal
+            self.display_method != DisplayMethod::Ddc
                 || self.local_input.is_none()
                 || self.local_input != self.peer_input,
             "两端输入源不能相同"
@@ -202,26 +208,35 @@ impl Config {
     }
     pub fn ready(&self) -> Result<()> {
         self.validate()?;
-        if self.display_method == DisplayMethod::Ddc {
-            ensure!(
-                self.input_protocol().supported(platform()),
-                "当前系统暂不支持 input-alt，请选择标准输入控制"
-            );
-            ensure!(
-                !self.display_id.is_empty()
-                    && self.local_input.is_some()
-                    && self.peer_input.is_some(),
-                "请先配置显示器和两端输入源"
-            );
-        } else {
-            ensure!(
-                !self.output_id.is_empty(),
-                "请先配置自动选源使用的本机显示输出"
-            );
-            ensure!(
-                cfg!(windows) || cfg!(target_os = "macos"),
-                "自动选源兜底暂只支持 macOS 和 Windows"
-            );
+        match self.display_method {
+            DisplayMethod::Ddc => {
+                ensure!(
+                    self.input_protocol().supported(platform()),
+                    "当前系统暂不支持 input-alt，请选择标准输入控制"
+                );
+                ensure!(
+                    !self.display_id.is_empty()
+                        && self.local_input.is_some()
+                        && self.peer_input.is_some(),
+                    "请先配置显示器和两端输入源"
+                );
+            }
+            DisplayMethod::Signal => {
+                ensure!(
+                    !self.output_id.is_empty(),
+                    "请先配置自动选源使用的本机显示输出"
+                );
+                ensure!(
+                    cfg!(windows) || cfg!(target_os = "macos"),
+                    "自动选源兜底暂只支持 macOS 和 Windows"
+                );
+            }
+            DisplayMethod::PeerDdc => {
+                ensure!(
+                    self.mode == OperationMode::Sharing,
+                    "由对端代理 DDC 切屏仅支持完整共享模式"
+                );
+            }
         }
         ensure!(
             platform() != "unsupported",
@@ -408,5 +423,30 @@ mod tests {
             ..Config::default()
         };
         c.validate().unwrap();
+    }
+    #[test]
+    fn peer_ddc_serializes_kebab_case_and_validates_ready_by_mode() {
+        assert_eq!(
+            serde_json::to_value(DisplayMethod::PeerDdc).unwrap(),
+            serde_json::json!("peer-ddc")
+        );
+        let sharing = Config {
+            display_method: DisplayMethod::PeerDdc,
+            mode: OperationMode::Sharing,
+            display_id: String::new(),
+            local_input: None,
+            peer_input: None,
+            output_id: String::new(),
+            ..Config::default()
+        };
+        sharing.ready().unwrap();
+
+        let display_only = Config {
+            display_method: DisplayMethod::PeerDdc,
+            mode: OperationMode::DisplayOnly,
+            ..sharing
+        };
+        let err = display_only.ready().unwrap_err().to_string();
+        assert!(err.contains("完整共享"), "unexpected error: {err}");
     }
 }

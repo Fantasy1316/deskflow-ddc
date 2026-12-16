@@ -70,22 +70,45 @@ impl Runtime {
     pub(super) async fn query_display_source(&self, link: &Link) -> Result<String> {
         let s = self.snapshot().await;
         let peer = &s.peer.as_ref().context("对端未连接")?.id;
-        let (local, remote) = tokio::join!(
-            self.read_display_source(peer),
-            link.session
-                .request("get-input-source", Value::Null, Duration::from_secs(4))
-        );
-        ensure!(self.current(link), "共享会话已结束");
-        let remote = remote.and_then(|value| {
-            let source: Option<String> = serde_json::from_value(value)?;
-            ensure!(
-                source
-                    .as_ref()
-                    .is_none_or(|id| id == &s.device_id || id == peer),
-                "无效的输入源设备"
+        let (local, remote) = if let Some(ddc_owner) = s.peer_ddc_owner() {
+            if ddc_owner == s.device_id {
+                (self.read_display_source(peer).await, Ok(None))
+            } else {
+                let remote = link
+                    .session
+                    .request("get-input-source", Value::Null, Duration::from_secs(4))
+                    .await
+                    .and_then(|value| {
+                        let source: Option<String> = serde_json::from_value(value)?;
+                        ensure!(
+                            source
+                                .as_ref()
+                                .is_none_or(|id| id == &s.device_id || id == peer),
+                            "无效的输入源设备"
+                        );
+                        Ok(source)
+                    });
+                (Ok(None), remote)
+            }
+        } else {
+            let (local, remote) = tokio::join!(
+                self.read_display_source(peer),
+                link.session
+                    .request("get-input-source", Value::Null, Duration::from_secs(4))
             );
-            Ok(source)
-        });
+            let remote = remote.and_then(|value| {
+                let source: Option<String> = serde_json::from_value(value)?;
+                ensure!(
+                    source
+                        .as_ref()
+                        .is_none_or(|id| id == &s.device_id || id == peer),
+                    "无效的输入源设备"
+                );
+                Ok(source)
+            });
+            (local, remote)
+        };
+        ensure!(self.current(link), "共享会话已结束");
         self.trace("display.sourceRead", json!({"local":local.as_ref().ok(),"remote":remote.as_ref().ok(),
             "localError":local.as_ref().err().map(|e|e.to_string()),"remoteError":remote.as_ref().err().map(|e|e.to_string()),"pictureVerified":false})).await;
         agree_source(local.ok().flatten(), remote.ok().flatten())
@@ -229,10 +252,14 @@ impl Runtime {
                 return Err(ReadbackUnavailable(error).into());
             }
         };
-        ensure!(
-            source == target,
-            "输入源尚未切到目标电脑，视频连接可能仍在恢复，请稍后重试"
-        );
+        if source != target {
+            if self.snapshot().await.peer_ddc_owner().is_some() {
+                bail!(
+                    "输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式"
+                );
+            }
+            bail!("输入源尚未切到目标电脑，视频连接可能仍在恢复，请稍后重试");
+        }
         self.display_recovery.lock().await.complete(token);
         Ok(())
     }

@@ -20,6 +20,18 @@ impl DisplaySource {
 }
 
 impl Snapshot {
+    /// Returns the unique DDC-capable device ID when the session is in
+    /// single-side Peer DDC Proxy mode (`Ddc + PeerDdc` or `PeerDdc + Ddc`).
+    pub(crate) fn peer_ddc_owner(&self) -> Option<String> {
+        match (self.config.display_method, self.peer_display_method) {
+            (DisplayMethod::Ddc, Some(DisplayMethod::PeerDdc)) => Some(self.device_id.clone()),
+            (DisplayMethod::PeerDdc, Some(DisplayMethod::Ddc)) => {
+                self.peer.as_ref().map(|peer| peer.id.clone())
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn needs_signal_source_confirmation(&self) -> bool {
         self.config.mode == OperationMode::Sharing
             && (self.config.display_method == DisplayMethod::Signal
@@ -215,7 +227,7 @@ impl Runtime {
     pub async fn detect_display_source(self: &Arc<Self>) -> Result<()> {
         let s = self.snapshot().await;
         ensure!(
-            s.config.display_method == DisplayMethod::Ddc,
+            s.config.display_method != DisplayMethod::Signal,
             "软断开模式请按实际画面确认来源"
         );
         let link = self
@@ -1019,6 +1031,157 @@ cat "$base/value"
             assert_eq!(after.active_device_id, before.active_device_id);
             assert_eq!(after.display_device_id, before.display_device_id);
             remote.close();
+        }
+    }
+
+    #[tokio::test]
+    async fn peer_ddc_proxy_routes_both_switch_directions_and_source_reads_only_to_ddc_owner() {
+        // Case 1: Host is DDC, Client is PeerDdc -> all DDC writes (Host->Client & Client->Host)
+        // and source reads happen locally on Host; zero DDC RPCs are sent to PeerDdc Client.
+        {
+            let f = setup(Some(3), None).await;
+            let local = f.runtime.snapshot().await.device_id;
+            {
+                let mut i = f.runtime.inner.lock().await;
+                i.state.config.display_method = DisplayMethod::Ddc;
+                i.state.peer_display_method = Some(DisplayMethod::PeerDdc);
+                i.state.display_device_id = Some(local.clone());
+                i.state.display_status = "commanded".into();
+            }
+            let helper = f.runtime.platform.mac_ddc_helper();
+            std::fs::write(
+                &helper,
+                r#"#!/bin/sh
+base="$(dirname "$0")"
+if [ "$3" = get ]; then echo read >> "$base/local_reads"; echo 3; exit 0; fi
+if [ "$3" = set ]; then echo "$5" >> "$base/local_writes"; exit 0; fi
+exit 9
+"#,
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+            f.service.abort();
+            let (remote, mut incoming) =
+                super::super::pointer_bridge::tests::attach_with_requests(&f.runtime).await;
+            let link = f.runtime.link.lock().await.clone().unwrap();
+            let rpc_calls = Arc::new(AtomicU64::new(0));
+            let rpc_count = rpc_calls.clone();
+            let watcher = tokio::spawn(async move {
+                while let Some(msg) = incoming.recv().await {
+                    if let Incoming::Request { method, .. } = msg {
+                        if method == "set-input" || method == "get-input-source" {
+                            rpc_count.fetch_add(1, Ordering::AcqRel);
+                        }
+                    }
+                }
+            });
+
+            // Source read: only local DDC helper is queried
+            let source = f.runtime.query_display_source(&link).await.unwrap();
+            assert_eq!(source, local);
+
+            // Switch A -> B (Host -> Client)
+            f.runtime.write_display_with_retry(&link, &f.peer).await.unwrap();
+            assert_eq!(
+                f.runtime.snapshot().await.display_device_id.as_deref(),
+                Some(f.peer.as_str())
+            );
+            // Switch B -> A (Client -> Host) - still routed to Host (ddc_owner), NOT Client!
+            f.runtime.write_display_with_retry(&link, &local).await.unwrap();
+            assert_eq!(
+                f.runtime.snapshot().await.display_device_id.as_deref(),
+                Some(local.as_str())
+            );
+
+            assert_eq!(
+                rpc_calls.load(Ordering::Acquire),
+                0,
+                "PeerDdc client must never receive DDC RPCs"
+            );
+            let writes = std::fs::read_to_string(helper.with_file_name("local_writes")).unwrap();
+            assert_eq!(writes.lines().collect::<Vec<_>>(), vec!["1", "3"]);
+            let reads = std::fs::read_to_string(helper.with_file_name("local_reads")).unwrap();
+            assert_eq!(reads.lines().count(), 1);
+            remote.close();
+            watcher.await.unwrap();
+        }
+
+        // Case 2: Host is PeerDdc, Client is DDC -> all DDC writes (Host->Client & Client->Host)
+        // and source reads are delegated via RPC to Client; Host never touches local DDC helper.
+        {
+            let f = setup(None, None).await;
+            let local = f.runtime.snapshot().await.device_id;
+            {
+                let mut i = f.runtime.inner.lock().await;
+                i.state.config.display_method = DisplayMethod::PeerDdc;
+                i.state.config.display_id.clear();
+                i.state.config.local_input = None;
+                i.state.config.peer_input = None;
+                i.state.peer_display_method = Some(DisplayMethod::Ddc);
+                i.state.display_device_id = Some(local.clone());
+                i.state.display_status = "commanded".into();
+            }
+            let helper = f.runtime.platform.mac_ddc_helper();
+            std::fs::write(
+                &helper,
+                "#!/bin/sh\necho local_called >> \"$(dirname \"$0\")/violation\"\nexit 9\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+            f.service.abort();
+            let (remote, mut incoming) =
+                super::super::pointer_bridge::tests::attach_with_requests(&f.runtime).await;
+            let link = f.runtime.link.lock().await.clone().unwrap();
+            let replying = remote.clone();
+            let peer_id = f.peer.clone();
+            let set_targets = Arc::new(SyncMutex::new(Vec::<String>::new()));
+            let targets_clone = set_targets.clone();
+            let get_count = Arc::new(AtomicU64::new(0));
+            let gets_clone = get_count.clone();
+            let responder = tokio::spawn(async move {
+                while let Some(msg) = incoming.recv().await {
+                    if let Incoming::Request { id, method, payload } = msg {
+                        let reply = match method.as_str() {
+                            "get-input-source" => {
+                                gets_clone.fetch_add(1, Ordering::AcqRel);
+                                json!(peer_id)
+                            }
+                            "set-input" => {
+                                targets_clone
+                                    .lock()
+                                    .unwrap()
+                                    .push(payload.as_str().unwrap().to_string());
+                                json!(true)
+                            }
+                            other => panic!("Unexpected RPC: {other}"),
+                        };
+                        if replying.reply(id, Ok(reply)).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            });
+
+            // Source read: delegated to DDC Client only
+            let source = f.runtime.query_display_source(&link).await.unwrap();
+            assert_eq!(source, f.peer);
+            assert_eq!(get_count.load(Ordering::Acquire), 1);
+
+            // Switch A -> B and B -> A: both delegated via set-input RPC to DDC Client
+            f.runtime.write_display_with_retry(&link, &f.peer).await.unwrap();
+            f.runtime.write_display_with_retry(&link, &local).await.unwrap();
+            assert_eq!(
+                *set_targets.lock().unwrap(),
+                vec![f.peer.clone(), local.clone()]
+            );
+            assert!(
+                !helper.with_file_name("violation").exists(),
+                "PeerDdc host must never invoke local DDC helper"
+            );
+            remote.close();
+            responder.await.unwrap();
         }
     }
 }

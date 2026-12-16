@@ -3,6 +3,9 @@ use super::*;
 impl Runtime {
     pub(super) async fn read_display_source(&self, peer_id: &str) -> Result<Option<String>> {
         let s = self.snapshot().await;
+        if s.config.display_method != DisplayMethod::Ddc {
+            return Ok(None);
+        }
         let value = self
             .platform
             .current_input_with_protocol(&s.config.display_id, s.config.input_protocol())
@@ -17,7 +20,7 @@ impl Runtime {
             }
         }))
     }
-    async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
+    pub(super) async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
         let initial = self.snapshot().await;
         // A read reply may be stale, cached or connection-specific. It is not
         // evidence of the physical picture and must not rewrite routing/target.
@@ -29,6 +32,23 @@ impl Runtime {
             .display_device_id
             .as_ref()
             .context("尚未确定外接屏的画面来源")?;
+        if let Some(ddc_owner) = initial.peer_ddc_owner() {
+            let switching_from_inactive = source != &ddc_owner;
+            let result = self
+                .attempt_display_input(link, &ddc_owner, target)
+                .await
+                .with_context(|| {
+                    if switching_from_inactive {
+                        "通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式"
+                    } else {
+                        "通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」"
+                    }
+                });
+            ensure!(self.current(link), "共享会话已结束");
+            return self
+                .finish_display_write(link, target, initial, result)
+                .await;
+        }
         let alternate = if source == &initial.device_id {
             initial.peer.as_ref().map(|peer| peer.id.clone())
         } else {
