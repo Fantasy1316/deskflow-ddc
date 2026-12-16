@@ -231,6 +231,20 @@ svg {
   z-index: 2;
 }
 
+.app-layout.is-macos .sidebar {
+  padding-top: 46px;
+}
+
+.sidebar-drag-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  -webkit-app-region: drag;
+  z-index: 1;
+}
+
 .brand {
   display: flex;
   flex-shrink: 0;
@@ -442,6 +456,9 @@ svg {
     padding-top: 20px;
     padding-bottom: 12px;
   }
+  .app-layout.is-macos .sidebar {
+    padding-top: 42px;
+  }
   .brand {
     margin-bottom: 16px;
   }
@@ -509,6 +526,45 @@ svg {
   align-items: center;
   gap: 12px;
   -webkit-app-region: no-drag;
+}
+
+.app-layout.is-windows .topbar {
+  padding-right: 12px;
+}
+
+.win-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  -webkit-app-region: no-drag;
+}
+
+.win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-secondary);
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+
+.win-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.win-btn.close:hover {
+  background: #c42b1c;
+  color: #ffffff;
 }
 
 .status-pill {

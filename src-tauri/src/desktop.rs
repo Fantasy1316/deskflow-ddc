@@ -925,6 +925,8 @@ pub fn run() {
             // so a click cannot dispatch the same switch or stop twice.
             app.on_menu_event(|app, event| handle_menu(app, event.id.as_ref()));
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "windows")]
+                let _ = window.set_decorations(false);
                 let handle = app.handle().clone();
                 let rt = runtime.clone();
                 window.on_window_event(move |event| match event {

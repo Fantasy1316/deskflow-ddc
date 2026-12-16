@@ -16,6 +16,8 @@
         "visible": false,
         "dragDropEnabled": true,
         "title": "Deskflow DDC",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "width": 1120,
         "height": 800,
         "minWidth": 860,

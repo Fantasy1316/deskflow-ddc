@@ -990,4 +990,8 @@ export const enMessages: Record<string, string> = {
   '输入 6 位数字短码，或粘贴 SB1- 完整密钥': 'Enter 6-digit code or paste full SB1- key',
   '6 位配对码已复制': '6-digit pairing code copied',
   '已生成新的 6 位配对码': 'New 6-digit pairing code generated',
+  '最小化': 'Minimize',
+  '最大化': 'Maximize',
+  '还原窗口': 'Restore Window',
+  '关闭窗口': 'Close Window',
 }

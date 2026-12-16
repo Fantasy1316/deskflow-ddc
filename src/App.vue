@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { platformLabel, shortDeviceName } from './shared/workspace'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import AppIcon from './components/AppIcon.vue'
 import appIcon from './assets/app-icon.png'
 import Dashboard from './components/Dashboard.vue'
@@ -91,10 +92,72 @@ const connectionLabel = computed(() =>
 const on = computed(() =>
   displayOnly.value ? state.value.running : state.value.connected && state.value.engine === 'ready',
 )
+const isMacDesktop = computed(() => !state.value.preview && state.value.platform === 'darwin')
+const isWinDesktop = computed(() => !state.value.preview && state.value.platform === 'win32')
+const windowMaximized = ref(false)
+let unlistenResize: (() => void) | null = null
+
+async function syncWindowMaximized() {
+  if (!isWinDesktop.value) return
+  try {
+    windowMaximized.value = await getCurrentWindow().isMaximized()
+  } catch {
+    // Ignore when running outside Tauri webview
+  }
+}
+
+async function minimizeWindow() {
+  try {
+    await getCurrentWindow().minimize()
+  } catch {
+    // Ignore outside Tauri
+  }
+}
+
+async function toggleMaximizeWindow() {
+  try {
+    const win = getCurrentWindow()
+    await win.toggleMaximize()
+    windowMaximized.value = await win.isMaximized()
+  } catch {
+    // Ignore outside Tauri
+  }
+}
+
+async function closeWindow() {
+  try {
+    await getCurrentWindow().close()
+  } catch {
+    // Ignore outside Tauri
+  }
+}
+
+onMounted(async () => {
+  if (state.value.preview) return
+  try {
+    const win = getCurrentWindow()
+    windowMaximized.value = await win.isMaximized()
+    unlistenResize = await win.onResized(() => {
+      void syncWindowMaximized()
+    })
+  } catch {
+    // Browser preview mode
+  }
+})
+
+onBeforeUnmount(() => {
+  unlistenResize?.()
+  unlistenResize = null
+})
 </script>
 <template>
-  <div class="app-layout">
+  <div :class="['app-layout', { 'is-macos': isMacDesktop, 'is-windows': isWinDesktop }]">
     <aside class="sidebar">
+      <div
+        v-if="isMacDesktop || isWinDesktop"
+        class="sidebar-drag-strip"
+        data-tauri-drag-region
+      ></div>
       <div class="brand">
         <span class="brand-mark"
           ><img :src="appIcon" width="36" height="36" alt="Deskflow DDC"
@@ -150,9 +213,9 @@ const on = computed(() =>
       </div>
     </aside>
     <div class="main-area">
-      <header class="topbar">
-        <div class="breadcrumb">
-          <span class="mode-summary">{{ modeSummary }}</span>
+      <header class="topbar" data-tauri-drag-region>
+        <div class="breadcrumb" data-tauri-drag-region>
+          <span class="mode-summary" data-tauri-drag-region>{{ modeSummary }}</span>
         </div>
         <div class="topbar-actions">
           <span :class="['status-pill', { online: on }]"><i></i>{{ connectionLabel }}</span>
@@ -173,6 +236,64 @@ const on = computed(() =>
             :busy="emergencyBusy"
             @stop="act({ type: 'emergencyStop' })"
           />
+          <div v-if="isWinDesktop" class="win-controls">
+            <button
+              type="button"
+              class="win-btn"
+              :title="t('最小化')"
+              :aria-label="t('最小化')"
+              @click="minimizeWindow"
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <path d="M1 5h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="win-btn"
+              :title="windowMaximized ? t('还原窗口') : t('最大化')"
+              :aria-label="windowMaximized ? t('还原窗口') : t('最大化')"
+              @click="toggleMaximizeWindow"
+            >
+              <svg
+                v-if="windowMaximized"
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect x="1.5" y="3" width="5.5" height="5.5" rx="0.6" stroke="currentColor" stroke-width="1.1" />
+                <path d="M3.2 3V1.8c0-.33.27-.6.6-.6h4.4c.33 0 .6.27.6.6v4.4c0 .33-.27.6-.6.6H7" stroke="currentColor" stroke-width="1.1" />
+              </svg>
+              <svg
+                v-else
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect x="1.5" y="1.5" width="7" height="7" rx="0.6" stroke="currentColor" stroke-width="1.15" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="win-btn close"
+              :title="t('关闭窗口')"
+              :aria-label="t('关闭窗口')"
+              @click="closeWindow"
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <path
+                  d="M2 2l6 6M8 2L2 8"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
       </header>
       <div ref="pageScroll" class="page-scroll">
