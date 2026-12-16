@@ -1064,7 +1064,9 @@ impl Runtime {
     ) -> Result<Value> {
         ensure!(self.current(link), "共享会话已结束");
         if method == "identify" {
-            let peer: Identity = serde_json::from_value(payload)?;
+            let peer: Identity = serde_json::from_value(payload).with_context(|| {
+                "对端身份消息不兼容（可能是版本差异导致，如不支持新的切屏方式），请将两端更新到相同版本"
+            })?;
             peer.validate()?;
             let mut i = self.inner.lock().await;
             ensure!(self.current(link), "共享会话已结束");
@@ -1225,10 +1227,11 @@ impl Runtime {
                 Ok(json!(true))
             }
             "get-input-source" => {
-                ensure!(
-                    self.snapshot().await.config.display_method == DisplayMethod::Ddc,
-                    "自动选源模式不读取 DDC 输入"
-                );
+                match self.snapshot().await.config.display_method {
+                    DisplayMethod::Ddc => {}
+                    DisplayMethod::Signal => bail!("自动选源模式不读取 DDC 输入"),
+                    DisplayMethod::PeerDdc => bail!("由对端代理 DDC 模式不在本机读取 DDC 输入"),
+                }
                 let source = self.read_display_source(&peer.id.to_string()).await?;
                 ensure!(self.current(link), "共享会话已结束");
                 Ok(json!(source))

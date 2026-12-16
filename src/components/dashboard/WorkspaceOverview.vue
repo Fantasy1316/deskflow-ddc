@@ -74,9 +74,11 @@ const peerActionLabel = computed(() =>
 )
 const monitorName = computed(
   () =>
-    (props.state.config.displayMethod === 'signal'
-      ? props.state.outputDisplays?.find((m) => m.id === props.state.config.outputId)?.name
-      : undefined) ||
+    (props.state.config.displayMethod === 'peer-ddc'
+      ? t('由对端代理 DDC')
+      : props.state.config.displayMethod === 'signal'
+        ? props.state.outputDisplays?.find((m) => m.id === props.state.config.outputId)?.name
+        : undefined) ||
     props.state.monitors.find((m) => m.id === props.state.config.displayId)?.name ||
     (props.state.config.displayId ? t('已配置的显示器') : t('等待选择显示器')),
 )
@@ -159,9 +161,11 @@ const clipboardProgress = computed(() => {
           <span class="input-badge">{{
             t('输入源 {value}', {
               value:
-                state.config.displayMethod === 'signal'
-                  ? t('自动选源')
-                  : (state.config.localInput ?? t('待配置')),
+                state.config.displayMethod === 'peer-ddc'
+                  ? t('对端代理')
+                  : state.config.displayMethod === 'signal'
+                    ? t('自动选源')
+                    : (state.config.localInput ?? t('待配置')),
             })
           }}</span>
         </div>
@@ -224,9 +228,11 @@ const clipboardProgress = computed(() => {
           <span class="input-badge">{{
             t('输入源 {value}', {
               value:
-                state.config.displayMethod === 'signal'
-                  ? t('自动选源')
-                  : (state.config.peerInput ?? t('待配置')),
+                state.config.displayMethod === 'peer-ddc'
+                  ? t('对端代理')
+                  : state.config.displayMethod === 'signal'
+                    ? t('自动选源')
+                    : (state.config.peerInput ?? t('待配置')),
             })
           }}</span>
         </div>

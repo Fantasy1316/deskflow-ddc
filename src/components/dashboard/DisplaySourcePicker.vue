@@ -64,7 +64,7 @@ watch(
           <span class="button-label">{{ t('另一台：{name}', { name: state.peer!.name }) }}</span>
         </button>
         <button
-          v-if="state.config.displayMethod === 'ddc'"
+          v-if="state.config.displayMethod !== 'signal'"
           class="text-button"
           :disabled="disabled"
           @click="$emit('action', { type: 'detectDisplaySource' })"
@@ -78,7 +78,7 @@ watch(
       <span>{{ t('画面与记录不一致时，可重新确认。') }}</span>
       <div class="source-actions">
         <button
-          v-if="state.config.displayMethod === 'ddc'"
+          v-if="state.config.displayMethod !== 'signal'"
           class="text-button"
           :disabled="disabled"
           @click="$emit('action', { type: 'detectDisplaySource' })"

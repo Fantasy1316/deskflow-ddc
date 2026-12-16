@@ -30,8 +30,9 @@ export interface StartupPreferences {
   launchAtLogin: boolean
   autoShare: boolean
 }
+export type DisplayMethod = 'ddc' | 'signal' | 'peer-ddc'
 export interface Config {
-  displayMethod: 'ddc' | 'signal'
+  displayMethod: DisplayMethod
   outputId: string
   mode: OperationMode
   deviceName: string
@@ -141,7 +142,7 @@ export interface Snapshot {
   connected: boolean
   engine: 'stopped' | 'starting' | 'ready' | 'error'
   peer: Peer | null
-  peerDisplayMethod?: 'ddc' | 'signal' | null
+  peerDisplayMethod?: DisplayMethod | null
   activeDeviceId: string | null
   outputSwitch?: { token: string; target: string } | null
   localOutputRecoveryPending?: boolean

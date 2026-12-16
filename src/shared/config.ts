@@ -18,7 +18,7 @@ export const configSchema = z.preprocess(
   },
   z
     .object({
-      displayMethod: z.enum(['ddc', 'signal']).default('ddc'),
+      displayMethod: z.enum(['ddc', 'signal', 'peer-ddc']).default('ddc'),
       outputId: z
         .string()
         .max(128)
@@ -71,6 +71,11 @@ export const configSchema = z.preprocess(
         ctx.addIssue({
           code: 'custom',
           message: t('自动选源兜底需要联网共享，画面仅由快捷键或按钮切换'),
+        })
+      if (c.displayMethod === 'peer-ddc' && c.mode !== 'sharing')
+        ctx.addIssue({
+          code: 'custom',
+          message: t('由对端代理 DDC 切屏仅支持完整共享模式'),
         })
       if (c.controlPort === c.deskflowPort)
         ctx.addIssue({ code: 'custom', message: t('控制端口和键鼠端口必须不同') })

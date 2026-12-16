@@ -77,6 +77,7 @@ export function pictureCommandLabel(state: Snapshot): string {
   return t('最近指令切到 {device}', { device: deviceName(state, state.displayDeviceId) })
 }
 export function displayMappingValid(config: Config): boolean {
+  if (config.displayMethod === 'peer-ddc') return config.mode === 'sharing'
   if (config.displayMethod === 'signal')
     return (
       config.mode === 'sharing' && !!config.outputId.trim() && config.crossScreenVideo === 'manual'

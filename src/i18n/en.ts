@@ -994,4 +994,23 @@ export const enMessages: Record<string, string> = {
   '最大化': 'Maximize',
   '还原窗口': 'Restore Window',
   '关闭窗口': 'Close Window',
+  '由对端代理 DDC 切屏仅支持完整共享模式':
+    'Peer DDC Proxy switching is only available in Full Sharing mode',
+  '支持 DDC 时优先使用 DDC。两端可独立选择 DDC、自动选源或由对端代理 DDC 切屏。':
+    'Prefer DDC when supported. Each computer can choose DDC, Auto Switch, or Peer DDC Proxy.',
+  '由对端代理 DDC 切屏': 'Peer DDC Proxy (Delegate to Peer)',
+  '已就绪，连接后由支持 DDC 的对端执行切屏':
+    'Ready — the DDC-capable peer will handle switching once connected',
+  '适用于本机不支持 DDC（如 HDMI、扩展坞或驱动受限）的场景。本机免配显示器，两端联网后统一委托另一台支持 DDC 的电脑执行双向切屏。':
+    'Ideal when this computer cannot send DDC (e.g. HDMI, dock, or driver limits). Skip local monitor setup and delegate bidirectional DDC switching to the peer over LAN.',
+  '注意：需显示器支持从非活动输入口接收 DDC 指令；若切不回来，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」。':
+    'Note: requires a monitor that accepts DDC on an inactive input. If switching back fails, disable DP Deep Sleep in your monitor OSD or use "Auto Switch (Signal Fallback)".',
+  '本机免配显示器，连接后将由支持 DDC 的对端统一执行双向切屏。':
+    'No local monitor setup needed — the DDC-capable peer will handle bidirectional switching once connected.',
+  '保存后即可开始共享，连接后由对端执行切屏':
+    'Save to start sharing; the DDC-capable peer will handle switching once connected',
+  '已启用对端代理 DDC 切屏，请确保另一台电脑已配置 DDC/CI':
+    'Peer DDC Proxy enabled — make sure the other computer is configured with DDC/CI',
+  '由对端代理 DDC': 'Delegated via Peer DDC',
+  '对端代理': 'Peer Proxy',
 }

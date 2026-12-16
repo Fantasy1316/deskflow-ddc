@@ -201,6 +201,7 @@ impl Runtime {
         let started = tokio::time::Instant::now();
         let deadline = started + timing.maximum;
         let signal = self.snapshot().await.config.display_method == DisplayMethod::Signal;
+        let stable_other = SyncMutex::new(None::<(String, u32)>);
         // All waits and probes are bounded and cancellable. No effects lock is
         // held: input acknowledgements and independent-screen movement continue.
         let observed = async {
@@ -210,17 +211,10 @@ impl Runtime {
             }
             let mut matches = 0;
             loop {
-                let matches_target = if let Some(link) = link {
-                    self.query_display_source(link)
-                        .await
-                        .is_ok_and(|source| source == target)
+                let observed_source = if let Some(link) = link {
+                    self.query_display_source(link).await.ok()
                 } else {
                     let s = self.snapshot().await;
-                    let value = if target == "local" {
-                        s.config.local_input
-                    } else {
-                        s.config.peer_input
-                    };
                     self.platform
                         .current_input_with_protocol(
                             &s.config.display_id,
@@ -229,11 +223,36 @@ impl Runtime {
                         .await
                         .ok()
                         .flatten()
-                        .is_some_and(|input| Some(input) == value)
+                        .and_then(|input| {
+                            if Some(input) == s.config.local_input {
+                                Some("local".to_string())
+                            } else if Some(input) == s.config.peer_input {
+                                Some("peer".to_string())
+                            } else {
+                                None
+                            }
+                        })
                 };
-                matches = if matches_target { matches + 1 } else { 0 };
-                if matches >= 2 {
-                    return true;
+                match observed_source {
+                    Some(source) if source == target => {
+                        matches += 1;
+                        *stable_other.lock().unwrap() = None;
+                        if matches >= 2 {
+                            return true;
+                        }
+                    }
+                    Some(other) => {
+                        matches = 0;
+                        let mut guard = stable_other.lock().unwrap();
+                        match guard.as_mut() {
+                            Some((prev, count)) if prev == &other => *count += 1,
+                            _ => *guard = Some((other, 1)),
+                        }
+                    }
+                    None => {
+                        matches = 0;
+                        *stable_other.lock().unwrap() = None;
+                    }
                 }
                 tokio::time::sleep(timing.poll).await;
             }
@@ -251,21 +270,56 @@ impl Runtime {
         {
             return false;
         }
+        let reverted_source = if accepted && !signal && !observed {
+            stable_other
+                .into_inner()
+                .unwrap()
+                .filter(|(_, count)| *count >= 2)
+                .map(|(source, _)| source)
+        } else {
+            None
+        };
+        if let Some(actual) = reverted_source.as_ref() {
+            let mut i = self.inner.lock().await;
+            if link.is_some() {
+                if link.is_some_and(|link| self.current(link))
+                    && i.state.display_device_id.as_deref() == Some(target)
+                {
+                    i.state.display_device_id = Some(actual.clone());
+                    i.state.last_display_device_id = Some(actual.clone());
+                    i.state.display_source = Some(DisplaySource::Ddc {
+                        device: actual.clone(),
+                    });
+                }
+            } else if i.state.config.mode == OperationMode::DisplayOnly
+                && i.state.display_target.as_deref() == Some(target)
+            {
+                i.state.display_target = Some(actual.clone());
+            }
+        }
         self.trace(
             "display.settleCompleted",
             json!({
                 "target":target,"elapsedMs":started.elapsed().as_millis(),
-                "readbackConsistent":observed,"pictureVerified":false,
-                "commandAccepted":accepted,"signal":signal,
+                "readbackConsistent":observed,"revertedSource":reverted_source,
+                "pictureVerified":false,"commandAccepted":accepted,"signal":signal,
             }),
         )
         .await;
         if accepted && !signal && !observed {
-            self.log(
-                "info",
-                "输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试",
-            )
-            .await;
+            if reverted_source.is_some() {
+                self.log(
+                    "error",
+                    "输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源",
+                )
+                .await;
+            } else {
+                self.log(
+                    "info",
+                    "输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试",
+                )
+                .await;
+            }
         }
         observed
     }
@@ -353,7 +407,7 @@ mod tests {
                 r#"#!/bin/sh
 base="$(dirname "$0")"
 case "$3" in
-set) echo "$5" >> "$base/writes"; echo "$5" > "$base/current" ;;
+set) echo "$5" >> "$base/writes"; test -f "$base/bounce_back" || echo "$5" > "$base/current" ;;
 get) test ! -f "$base/unreadable" || exit 1; cat "$base/current" ;;
 *) exit 9 ;;
 esac
@@ -384,8 +438,10 @@ esac
                     let result = match method.as_str() {
                         "set-input" => {
                             writes.fetch_add(1, Ordering::AcqRel);
-                            let value = if payload == local { "3" } else { "1" };
-                            std::fs::write(native.join("current"), value).unwrap();
+                            if !native.join("bounce_back").exists() {
+                                let value = if payload == local { "3" } else { "1" };
+                                std::fs::write(native.join("current"), value).unwrap();
+                            }
                             Ok(json!(true))
                         }
                         "get-input-source" => {
@@ -626,6 +682,38 @@ esac
             .iter()
             .any(|log| log.message.contains("稳定等待已超时")));
         assert!(runtime.switch_protection.enter(Some("receiver")).is_ok());
+        remote.close();
+        service.abort();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn bounce_back_readback_reconciles_display_source_and_logs_precise_error() {
+        let (_directory, runtime, remote, service, _) = setup(timing()).await;
+        let native = runtime.platform.resources.join("native/bin");
+        std::fs::write(native.join("current"), "1").unwrap();
+        std::fs::write(native.join("bounce_back"), "").unwrap();
+        let link = runtime.link.lock().await.clone().unwrap();
+        let local = runtime.snapshot().await.device_id;
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.display_device_id = Some("receiver".into());
+            i.state.last_display_device_id = Some("receiver".into());
+        }
+        runtime.command_switch(&link, local).await.unwrap();
+        assert!(!runtime.switch_protection.busy());
+        let state = runtime.snapshot().await;
+        assert_eq!(state.display_device_id.as_deref(), Some("receiver"));
+        assert_eq!(state.last_display_device_id.as_deref(), Some("receiver"));
+        assert_eq!(
+            state.display_source,
+            Some(DisplaySource::Ddc {
+                device: "receiver".into()
+            })
+        );
+        assert!(state.logs.iter().any(|log| {
+            log.level == "error" && log.message.contains("仍停留在原画面")
+        }));
         remote.close();
         service.abort();
     }
