@@ -19,9 +19,13 @@ const props = defineProps<{
   execute: ActionRunner
 }>()
 const emit = defineEmits<{ action: [action: Action] }>()
-const { draft, value } = useConfigDraft(() => props.state.config)
+const { draft, value, reset } = useConfigDraft(() => props.state.config)
 const dirty = computed(() => JSON.stringify(value()) !== JSON.stringify(props.state.config))
 const locked = computed(() => props.busy || props.state.running)
+function submitSave() {
+  if (locked.value || !dirty.value) return
+  emit('action', { type: 'save', config: value() })
+}
 const isHost = computed(() => draft.role === 'host')
 const windowsHost = computed(() => props.state.platform === 'win32' && isHost.value)
 const reservedShortcut = computed(() => windowsHost.value && /\+F12$/.test(draft.shortcut))
@@ -49,12 +53,20 @@ const label = (value: string) =>
         <h1>{{ t('共享设置') }}</h1>
         <p>{{ t('共享方式由你决定，键鼠可以连接在任意一端。') }}</p>
       </div>
+      <button
+        type="button"
+        class="button primary"
+        :disabled="locked || !dirty"
+        @click="submitSave"
+      >
+        {{ t('保存共享设置') }}
+      </button>
     </div>
     <OperationModePicker :state="state" :busy="busy" :execute="execute" />
     <StartupSettings :state="state" :busy="busy" @action="emit('action', $event)" />
     <LinuxSupport :state="state" :busy="busy" @action="emit('action', $event)" />
     <SettingsLock v-if="state.running" :busy="busy" @stop="emit('action', { type: 'stop' })" />
-    <form @submit.prevent="emit('action', { type: 'save', config: value() })">
+    <form id="sharing-settings-form" @submit.prevent="submitSave">
       <div class="panel">
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="keyboard" /></span>
@@ -192,18 +204,7 @@ const label = (value: string) =>
               :disabled="locked"
           /></label>
         </div>
-        <div class="form-footer">
-          <span>{{
-            state.running
-              ? t('请先停止共享再修改设置。')
-              : dirty
-                ? t('有未保存的修改')
-                : t('使用加密控制连接与 Deskflow TLS')
-          }}</span
-          ><button class="button primary" type="submit" :disabled="locked || !dirty">
-            {{ t('保存共享设置') }}
-          </button>
-        </div>
+        <p class="hint">{{ t('使用加密控制连接与 Deskflow TLS') }}</p>
       </div>
     </form>
     <div class="panel">
@@ -296,5 +297,55 @@ const label = (value: string) =>
         </button>
       </div>
     </div>
+    <div v-if="dirty && !state.running" class="sticky-save-bar" role="status" aria-live="polite">
+      <span class="sticky-save-label"><i></i>{{ t('有未保存的修改') }}</span>
+      <div class="sticky-save-actions">
+        <button type="button" class="button secondary compact" :disabled="locked" @click="reset">
+          {{ t('放弃修改') }}
+        </button>
+        <button type="button" class="button primary compact" :disabled="locked" @click="submitSave">
+          {{ t('保存共享设置') }}
+        </button>
+      </div>
+    </div>
   </section>
 </template>
+
+<style scoped>
+.sticky-save-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 12px 18px;
+  border: 1px solid var(--soft-border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(27, 43, 41, 0.1);
+}
+.sticky-save-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.sticky-save-label i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.sticky-save-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>

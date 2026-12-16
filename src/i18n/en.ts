@@ -1033,4 +1033,5 @@ export const enMessages: Record<string, string> = {
   '检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Auto Switch 信号切屏」。':
     'Detected an inactive-port failure or monitor bounce-back during Peer DDC switching. Your monitor may ignore DDC on inactive inputs — you can revert to "Auto Switch (Signal Fallback)".',
   '改回 Auto Switch 信号切屏': 'Revert to Auto Switch',
+  '放弃修改': 'Discard',
 }

@@ -18,5 +18,13 @@ export function useConfigDraft(source: () => Config) {
   function value(): Config {
     return { ...draft, ...(draft.fallbackIps ? { fallbackIps: [...draft.fallbackIps] } : {}) }
   }
-  return { draft, value }
+  function reset() {
+    const fresh = source()
+    Object.assign(draft, {
+      ...fresh,
+      ...(fresh.fallbackIps ? { fallbackIps: [...fresh.fallbackIps] } : {}),
+    })
+    baseline = { ...fresh }
+  }
+  return { draft, value, reset }
 }
