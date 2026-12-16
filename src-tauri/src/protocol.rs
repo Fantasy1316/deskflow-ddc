@@ -9,14 +9,55 @@ use base64::{
 };
 use futures_util::{SinkExt, StreamExt};
 use hkdf::Hkdf;
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
+use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_util::codec::{Framed, LinesCodec};
 
 pub const MAX_FRAME: usize = 128 * 1024;
+pub const SHORT_PIN_TTL: Duration = Duration::from_secs(180);
+pub const SHORT_PIN_MAX_FAILURES: u8 = 5;
+const PIN_KDF_ROUNDS: u32 = 10_000;
+
+pub fn new_short_pin() -> String {
+    let value: u32 = rand::thread_rng().gen_range(0..1_000_000);
+    format!("{value:06}")
+}
+
+pub fn normalize_short_pin(input: &str) -> Option<String> {
+    let digits: String = input
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '\u{00a0}' | '\t'))
+        .collect();
+    if digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_digit()) {
+        Some(digits)
+    } else {
+        None
+    }
+}
+
+fn derive_pin_key(pin: &str, client: &str, server: &str) -> [u8; 32] {
+    let mut state: [u8; 32] = Sha256::new()
+        .chain_update(b"deskflow-ddc-pin-v1:")
+        .chain_update(pin.as_bytes())
+        .chain_update(b":")
+        .chain_update(client.as_bytes())
+        .chain_update(b":")
+        .chain_update(server.as_bytes())
+        .finalize()
+        .into();
+    for round in 0..PIN_KDF_ROUNDS {
+        state = Sha256::new()
+            .chain_update(state)
+            .chain_update(round.to_be_bytes())
+            .finalize()
+            .into();
+    }
+    state
+}
 pub fn pairing_key(code: &str) -> Result<[u8; 32]> {
     let compact = code.trim().strip_prefix("SB1-").unwrap_or(code.trim());
     let key = URL_SAFE_NO_PAD.decode(compact).context("配对码格式无效")?;
@@ -124,6 +165,11 @@ pub struct Wire {
     pub socket: Framed<TcpStream, LinesCodec>,
     pub codec: Codec,
 }
+pub enum HostHandshakeResult {
+    Connected { wire: Wire, used_pin: bool },
+    PinMismatch,
+    PinExpired,
+}
 impl Wire {
     pub async fn handshake(stream: TcpStream, key: [u8; 32], host: bool) -> Result<Self> {
         stream.set_nodelay(true)?;
@@ -170,6 +216,123 @@ impl Wire {
             wire.send(&serde_json::json!({"kind":"accepted"})).await?;
         }
         Ok(wire)
+    }
+
+    pub async fn handshake_host_with_pin(
+        stream: TcpStream,
+        key: [u8; 32],
+        pairing_code: &str,
+        active_pin: Option<&str>,
+    ) -> Result<HostHandshakeResult> {
+        stream.set_nodelay(true)?;
+        let mut socket = Framed::new(stream, LinesCodec::new_with_max_length(MAX_FRAME));
+        let hello: Value = serde_json::from_str(&socket.next().await.context("对端已断开")??)?;
+        ensure!(
+            hello["kind"] == "hello" && hello["version"] == 1,
+            "控制协议不兼容"
+        );
+        let client = hello["nonce"].as_str().context("缺少随机数")?.to_owned();
+        let is_pin = hello["mode"].as_str() == Some("pin");
+        if !is_pin {
+            let server = nonce();
+            socket
+                .send(serde_json::json!({"kind":"challenge", "nonce":server}).to_string())
+                .await?;
+            let mut wire = Self {
+                socket,
+                codec: Codec::new(&key, &client, &server, true)?,
+            };
+            let auth = wire.receive().await?;
+            ensure!(auth["kind"] == "auth", "配对认证失败");
+            wire.send(&serde_json::json!({"kind":"accepted"})).await?;
+            return Ok(HostHandshakeResult::Connected {
+                wire,
+                used_pin: false,
+            });
+        }
+        let Some(pin) = active_pin else {
+            let _ = socket
+                .send(
+                    serde_json::json!({
+                        "kind": "error",
+                        "message": "短配对码已过期，请在提供端刷新后重试"
+                    })
+                    .to_string(),
+                )
+                .await;
+            return Ok(HostHandshakeResult::PinExpired);
+        };
+        let server = nonce();
+        socket
+            .send(serde_json::json!({"kind":"challenge", "nonce":server}).to_string())
+            .await?;
+        let pin_key = derive_pin_key(pin, &client, &server);
+        let mut wire = Self {
+            socket,
+            codec: Codec::new(&pin_key, &client, &server, true)?,
+        };
+        match wire.receive().await {
+            Ok(auth) if auth["kind"] == "pin-auth" => {}
+            _ => return Ok(HostHandshakeResult::PinMismatch),
+        }
+        wire.send(&serde_json::json!({
+            "kind": "provision",
+            "pairingCode": pairing_code
+        }))
+        .await?;
+        wire.codec = Codec::new(&key, &client, &server, true)?;
+        let confirm = wire.receive().await?;
+        ensure!(confirm["kind"] == "accepted", "配对认证失败");
+        Ok(HostHandshakeResult::Connected {
+            wire,
+            used_pin: true,
+        })
+    }
+
+    pub async fn handshake_client_pin(stream: TcpStream, pin: &str) -> Result<(Self, String)> {
+        stream.set_nodelay(true)?;
+        let mut socket = Framed::new(stream, LinesCodec::new_with_max_length(MAX_FRAME));
+        let client = nonce();
+        socket
+            .send(
+                serde_json::json!({"kind":"hello","version":1,"mode":"pin","nonce":client})
+                    .to_string(),
+            )
+            .await?;
+        let response: Value =
+            serde_json::from_str(&socket.next().await.context("对端已断开")??)?;
+        if response["kind"] == "error" {
+            bail!(
+                "{}",
+                response["message"]
+                    .as_str()
+                    .unwrap_or("短配对码验证失败，请刷新后重试")
+            );
+        }
+        ensure!(response["kind"] == "challenge", "握手格式无效");
+        let server = response["nonce"]
+            .as_str()
+            .context("缺少随机数")?
+            .to_owned();
+        let pin_key = derive_pin_key(pin, &client, &server);
+        let mut wire = Self {
+            socket,
+            codec: Codec::new(&pin_key, &client, &server, false)?,
+        };
+        wire.send(&serde_json::json!({"kind":"pin-auth"})).await?;
+        let provision = wire
+            .receive()
+            .await
+            .map_err(|_| anyhow::anyhow!("短配对码错误或已失效，请核对提供端显示的 6 位数字"))?;
+        ensure!(provision["kind"] == "provision", "配对密钥下发格式无效");
+        let code = provision["pairingCode"]
+            .as_str()
+            .context("未收到长期配对密钥")?
+            .to_owned();
+        let long_key = pairing_key(&code)?;
+        wire.codec = Codec::new(&long_key, &client, &server, false)?;
+        wire.send(&serde_json::json!({"kind":"accepted"})).await?;
+        Ok((wire, code))
     }
     pub async fn send(&mut self, value: &Value) -> Result<()> {
         self.socket.send(self.codec.seal(value)?).await?;
@@ -240,6 +403,110 @@ mod tests {
             .unwrap();
         w.send(&serde_json::json!({"kind":"test"})).await.unwrap();
         assert_eq!(w.receive().await.unwrap()["kind"], "test");
+        server.await.unwrap();
+    }
+    #[test]
+    fn short_pin_normalization_and_generation() {
+        let pin = new_short_pin();
+        assert_eq!(pin.len(), 6);
+        assert!(pin.bytes().all(|b| b.is_ascii_digit()));
+        assert_eq!(normalize_short_pin("482 917").as_deref(), Some("482917"));
+        assert_eq!(normalize_short_pin("482-917").as_deref(), Some("482917"));
+        assert_eq!(normalize_short_pin("001234").as_deref(), Some("001234"));
+        assert_eq!(normalize_short_pin("12345"), None);
+        assert_eq!(normalize_short_pin("SB1-abc"), None);
+    }
+    #[tokio::test]
+    async fn short_pin_handshake_provisions_long_term_key_and_upgrades_channel() {
+        let long_code = new_pairing();
+        let long_key = pairing_key(&long_code).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let host_code = long_code.clone();
+        let server = tokio::spawn(async move {
+            let (s, _) = listener.accept().await.unwrap();
+            let HostHandshakeResult::Connected { mut wire, used_pin } =
+                Wire::handshake_host_with_pin(s, long_key, &host_code, Some("482917"))
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected connected");
+            };
+            assert!(used_pin);
+            let value = wire.receive().await.unwrap();
+            wire.send(&value).await.unwrap();
+        });
+        let (mut w, provisioned) =
+            Wire::handshake_client_pin(TcpStream::connect(addr).await.unwrap(), "482917")
+                .await
+                .unwrap();
+        assert_eq!(provisioned, long_code);
+        w.send(&serde_json::json!({"kind":"upgraded"})).await.unwrap();
+        assert_eq!(w.receive().await.unwrap()["kind"], "upgraded");
+        server.await.unwrap();
+    }
+    #[tokio::test]
+    async fn short_pin_handshake_detects_wrong_pin_and_expiry() {
+        let long_code = new_pairing();
+        let long_key = pairing_key(&long_code).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let host_code = long_code.clone();
+        let server = tokio::spawn(async move {
+            let (s, _) = listener.accept().await.unwrap();
+            let res = Wire::handshake_host_with_pin(s, long_key, &host_code, Some("482917"))
+                .await
+                .unwrap();
+            assert!(matches!(res, HostHandshakeResult::PinMismatch));
+        });
+        let err = Wire::handshake_client_pin(TcpStream::connect(addr).await.unwrap(), "999999")
+            .await
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("短配对码错误"));
+        server.await.unwrap();
+
+        let listener2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr2 = listener2.local_addr().unwrap();
+        let server2 = tokio::spawn(async move {
+            let (s, _) = listener2.accept().await.unwrap();
+            let res = Wire::handshake_host_with_pin(s, long_key, &long_code, None)
+                .await
+                .unwrap();
+            assert!(matches!(res, HostHandshakeResult::PinExpired));
+        });
+        let err2 = Wire::handshake_client_pin(TcpStream::connect(addr2).await.unwrap(), "482917")
+            .await
+            .err()
+            .unwrap();
+        assert!(err2.to_string().contains("已过期"));
+        server2.await.unwrap();
+    }
+    #[tokio::test]
+    async fn host_with_pin_still_accepts_legacy_sb1_clients() {
+        let long_code = new_pairing();
+        let long_key = pairing_key(&long_code).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (s, _) = listener.accept().await.unwrap();
+            let HostHandshakeResult::Connected { mut wire, used_pin } =
+                Wire::handshake_host_with_pin(s, long_key, &long_code, Some("482917"))
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected connected");
+            };
+            assert!(!used_pin);
+            let value = wire.receive().await.unwrap();
+            wire.send(&value).await.unwrap();
+        });
+        let mut w = Wire::handshake(TcpStream::connect(addr).await.unwrap(), long_key, false)
+            .await
+            .unwrap();
+        w.send(&serde_json::json!({"kind":"legacy"})).await.unwrap();
+        assert_eq!(w.receive().await.unwrap()["kind"], "legacy");
         server.await.unwrap();
     }
 }

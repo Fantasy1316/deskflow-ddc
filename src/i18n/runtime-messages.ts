@@ -9,6 +9,16 @@ const exactRuntimeMessages: Record<string, string> = {
   '共享会话已结束': 'Sharing session ended',
   '配对认证失败': 'Pairing authentication failed',
   '配对超时': 'Pairing timed out',
+  '已通过 6 位短配对码完成新设备认证并下发加密密钥':
+    'Authenticated new device via 6-digit pairing code and provisioned long-term encryption key',
+  '短配对码已过期，请在提供端刷新后重试':
+    '6-digit pairing code expired; refresh it on the host and retry',
+  '短配对码连续输错 5 次，已自动作废并重新生成':
+    '6-digit pairing code failed 5 times in a row; invalidated and regenerated automatically',
+  '短配对码错误，请核对提供端显示的 6 位数字':
+    'Incorrect 6-digit pairing code; check the code shown on the host',
+  '短配对码错误或已失效，请核对提供端显示的 6 位数字':
+    'Incorrect or expired 6-digit pairing code; check the code shown on the host',
   '显示连接正在恢复，重新尝试配对': 'Display connection is recovering; retrying pairing',
   '独立屏幕暂不可用，等待恢复后自动重连':
     'Independent screen temporarily unavailable; will reconnect automatically once restored',

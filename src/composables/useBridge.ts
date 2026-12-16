@@ -91,6 +91,8 @@ export function useBridge() {
         if (action.type === 'saveStartup') notify(t('启动设置已保存，下次启动应用时生效'))
         if (action.type === 'checkStartup') notify(t('登录启动项检测已完成'))
         if (action.type === 'copyPairing') notify(t('配对码已复制'))
+        if (action.type === 'copyShortPairing') notify(t('6 位配对码已复制'))
+        if (action.type === 'refreshShortPairing') notify(t('已生成新的 6 位配对码'))
         if (action.type === 'checkAccessibility') notify(t('权限检测已完成'))
         if (action.type === 'installWindowsService')
           notify(t('后台服务已安装，请启用安全桌面控制并保存设置'))

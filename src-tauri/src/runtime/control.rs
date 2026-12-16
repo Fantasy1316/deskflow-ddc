@@ -426,6 +426,48 @@ mod tests {
         ready.send_replace(false);
         assert!(!wait_topology(ready.subscribe(), &cancelled).await);
     }
+
+    #[tokio::test]
+    async fn host_rotates_short_pin_after_five_consecutive_wrong_attempts() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "host");
+        let initial_pin = {
+            let mut i = rt.inner.lock().await;
+            i.short_pin.code = "123456".into();
+            i.sync_short_pin();
+            i.short_pin.code.clone()
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        for attempt in 1..=protocol::SHORT_PIN_MAX_FAILURES {
+            let client = tokio::spawn(async move {
+                let s = TcpStream::connect(addr).await.unwrap();
+                let _ = Wire::handshake_client_pin(s, "999999").await;
+            });
+            let (server_sock, _) = listener.accept().await.unwrap();
+            let err = rt
+                .run_socket(
+                    server_sock,
+                    1,
+                    u64::from(attempt),
+                    true,
+                    "test",
+                    CancellationToken::new(),
+                )
+                .await
+                .err()
+                .unwrap();
+            assert!(err.to_string().contains("短配对码错误"));
+            client.await.unwrap();
+            let current = rt.inner.lock().await.short_pin.code.clone();
+            if attempt < protocol::SHORT_PIN_MAX_FAILURES {
+                assert_eq!(current, initial_pin);
+            } else {
+                assert_ne!(current, initial_pin);
+                assert_eq!(rt.inner.lock().await.short_pin.failed_attempts, 0);
+            }
+        }
+    }
 }
 
 impl Runtime {
@@ -690,17 +732,89 @@ impl Runtime {
             "独立屏幕暂不可用，等待恢复后自动重连"
         );
         let address = socket.peer_addr()?.ip();
-        let key = {
+        let (key, pairing_code, active_pin, pending_pin) = {
             let i = self.inner.lock().await;
-            protocol::pairing_key(&i.store.pairing)?
+            (
+                protocol::pairing_key(&i.store.pairing)?,
+                i.store.pairing.clone(),
+                i.short_pin.active_code(),
+                i.pending_short_pin.clone(),
+            )
         };
-        let wire = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => bail!("共享已停止"),
-            _ = wait_connection_unavailable(self.system_events.subscribe(), self.topology_ready.subscribe(), self.system_events.state().power) => bail!("显示连接正在恢复，重新尝试配对"),
-            result = tokio::time::timeout(
-                Duration::from_secs(8), Wire::handshake(socket, key, host),
-            ) => result.context("配对超时")??,
+        let wire = if host {
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => bail!("共享已停止"),
+                _ = wait_connection_unavailable(self.system_events.subscribe(), self.topology_ready.subscribe(), self.system_events.state().power) => bail!("显示连接正在恢复，重新尝试配对"),
+                result = tokio::time::timeout(
+                    Duration::from_secs(8),
+                    Wire::handshake_host_with_pin(socket, key, &pairing_code, active_pin.as_deref()),
+                ) => result.context("配对超时")??,
+            };
+            match result {
+                protocol::HostHandshakeResult::Connected { wire, used_pin } => {
+                    if used_pin {
+                        {
+                            let mut i = self.inner.lock().await;
+                            i.regenerate_short_pin();
+                            self.publish();
+                        }
+                        self.log("info", "已通过 6 位短配对码完成新设备认证并下发加密密钥")
+                            .await;
+                    }
+                    wire
+                }
+                protocol::HostHandshakeResult::PinExpired => {
+                    bail!("短配对码已过期，请在提供端刷新后重试");
+                }
+                protocol::HostHandshakeResult::PinMismatch => {
+                    let rotated = {
+                        let mut i = self.inner.lock().await;
+                        i.short_pin.failed_attempts =
+                            i.short_pin.failed_attempts.saturating_add(1);
+                        if i.short_pin.failed_attempts >= protocol::SHORT_PIN_MAX_FAILURES {
+                            i.regenerate_short_pin();
+                            self.publish();
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if rotated {
+                        self.log("error", "短配对码连续输错 5 次，已自动作废并重新生成")
+                            .await;
+                    }
+                    bail!("短配对码错误，请核对提供端显示的 6 位数字");
+                }
+            }
+        } else if let Some(pin) = pending_pin {
+            let (wire, provisioned_code) = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => bail!("共享已停止"),
+                _ = wait_connection_unavailable(self.system_events.subscribe(), self.topology_ready.subscribe(), self.system_events.state().power) => bail!("显示连接正在恢复，重新尝试配对"),
+                result = tokio::time::timeout(
+                    Duration::from_secs(8),
+                    Wire::handshake_client_pin(socket, &pin),
+                ) => result.context("配对超时")??,
+            };
+            {
+                let mut i = self.inner.lock().await;
+                i.replace_pairing(provisioned_code)?;
+                i.pending_short_pin = None;
+                self.transfers.pause_all();
+                self.publish();
+            }
+            wire
+        } else {
+            tokio::select! {
+                biased;
+                _ = cancel.cancelled() => bail!("共享已停止"),
+                _ = wait_connection_unavailable(self.system_events.subscribe(), self.topology_ready.subscribe(), self.system_events.state().power) => bail!("显示连接正在恢复，重新尝试配对"),
+                result = tokio::time::timeout(
+                    Duration::from_secs(8),
+                    Wire::handshake(socket, key, false),
+                ) => result.context("配对超时")??,
+            }
         };
         ensure!(self.epoch.load(Ordering::Acquire) == epoch, "共享已停止");
         ensure!(

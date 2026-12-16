@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultConfig } from '../src/shared/config'
-import { canStartSharing } from '../src/shared/pairing'
+import { canStartSharing, formatShortPin, normalizeShortPin } from '../src/shared/pairing'
 
 function receiver(hasSavedPairing = false) {
   return {
@@ -40,5 +40,14 @@ describe('pairing start eligibility', () => {
   it('allows the keyboard provider to wait without entering a peer code', () => {
     const state = { ...receiver(), config: defaultConfig('provider') }
     expect(canStartSharing(state, '')).toBe(true)
+  })
+  it('normalizes and formats 6-digit short pairing codes', () => {
+    expect(normalizeShortPin('482 917')).toBe('482917')
+    expect(normalizeShortPin('482-917')).toBe('482917')
+    expect(normalizeShortPin('001234')).toBe('001234')
+    expect(normalizeShortPin('12345')).toBeNull()
+    expect(normalizeShortPin('SB1-abc')).toBeNull()
+    expect(formatShortPin('482917')).toBe('482 917')
+    expect(formatShortPin('')).toBe('--- ---')
   })
 })

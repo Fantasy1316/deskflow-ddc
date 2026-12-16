@@ -591,6 +591,8 @@ pub(super) mod tests {
                 diagnostics,
                 sequence: 0,
                 diagnostic_line: None,
+                short_pin: ShortPin::generate(),
+                pending_short_pin: None,
             }),
             platform: Platform::new(directory.join("no-native-binaries")),
             discovery: Mutex::new(None),

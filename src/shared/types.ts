@@ -153,6 +153,8 @@ export interface Snapshot {
   emergencyStopping?: boolean
   switching: boolean
   pairingCode: string
+  shortPairingCode?: string | null
+  shortPairingExpiresAt?: number | null
   hasSavedPairing: boolean
   displayStatus?: 'uninitialized' | 'commanded' | 'uncertain'
   displaySource?:

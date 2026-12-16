@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { platformLabel } from '../shared/workspace'
-import { computed, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 import AppIcon from './AppIcon.vue'
 import DeviceDiscovery from './DeviceDiscovery.vue'
 import SettingsLock from './SettingsLock.vue'
@@ -8,7 +8,7 @@ import type { DiscoveredDevice } from '../shared/types'
 import { z } from 'zod'
 import { useConfigDraft } from '../composables/useConfigDraft'
 import type { Action, Config, Snapshot } from '../shared/types'
-import { canStartSharing } from '../shared/pairing'
+import { canStartSharing, formatShortPin } from '../shared/pairing'
 import { t } from '../i18n'
 const props = defineProps<{
   state: Snapshot
@@ -18,7 +18,30 @@ const props = defineProps<{
 const emit = defineEmits<{ action: [action: Action] }>()
 const { draft, value } = useConfigDraft(() => props.state.config)
 const pairingCode = shallowRef(''),
-  showCode = shallowRef(false)
+  showCode = shallowRef(false),
+  now = shallowRef(Date.now())
+let pinTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  pinTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+onUnmounted(() => {
+  if (pinTimer) clearInterval(pinTimer)
+})
+const shortPinFormatted = computed(() => formatShortPin(props.state.shortPairingCode))
+const shortPinSecondsLeft = computed(() => {
+  const expires = props.state.shortPairingExpiresAt
+  if (!expires) return 0
+  return Math.max(0, Math.ceil((expires - now.value) / 1000))
+})
+const shortPinCountdown = computed(() => {
+  const s = shortPinSecondsLeft.value
+  if (s <= 0) return t('已过期')
+  const m = Math.floor(s / 60)
+  const r = String(s % 60).padStart(2, '0')
+  return t('{time} 后过期', { time: `${m}:${r}` })
+})
 const dirty = computed(() => JSON.stringify(value()) !== JSON.stringify(props.state.config))
 const locked = computed(() => props.busy || props.state.running)
 const canStart = computed(() =>
@@ -157,31 +180,58 @@ async function connectDevices() {
             }}</small>
           </div>
           <div class="pairing-secret">
-            <span class="field-label">{{ t('配对码') }}</span
-            ><code :class="{ 'copyable-text': showCode && !state.preview }">{{
-              state.preview
-                ? t('请在桌面 App 中生成')
-                : showCode
-                  ? state.pairingCode
-                  : '•••••••• •••••••• ••••••••'
-            }}</code>
+            <span class="field-label">{{ t('6 位短配对码（推荐）') }}</span>
+            <div class="short-pin-row">
+              <strong :class="['short-pin-code', { expired: shortPinSecondsLeft <= 0 }]">{{
+                state.preview ? '482 917' : shortPinFormatted
+              }}</strong>
+              <span v-if="!state.preview" class="badge neutral">{{ shortPinCountdown }}</span>
+            </div>
             <div>
-              <button class="text-button" @click="showCode = !showCode">
-                {{ showCode ? t('隐藏') : t('显示') }}</button
+              <button
+                class="text-button"
+                :disabled="busy || state.preview || shortPinSecondsLeft <= 0"
+                @click="emit('action', { type: 'copyShortPairing' })"
+              >
+                <AppIcon name="copy" :size="14" />{{ t('复制短码') }}</button
               ><button
                 class="text-button"
                 :disabled="busy || state.preview"
-                @click="emit('action', { type: 'copyPairing' })"
+                @click="emit('action', { type: 'refreshShortPairing' })"
               >
-                <AppIcon name="copy" :size="14" />{{ t('复制') }}</button
-              ><button
-                class="text-button"
-                :disabled="locked || state.preview"
-                @click="emit('action', { type: 'rotatePairing' })"
-              >
-                {{ t('重新生成') }}
+                <AppIcon name="refresh" :size="14" />{{ t('刷新短码') }}
               </button>
             </div>
+            <p class="hint">
+              {{ t('3 分钟有效，连续输错 5 次自动作废；认证后会自动下发 256 位长期加密密钥。') }}
+            </p>
+            <details class="legacy-pairing-key">
+              <summary>{{ t('旧版 / 高级：完整 256 位配对密钥（SB1-）') }}</summary>
+              <code :class="{ 'copyable-text': showCode && !state.preview }">{{
+                state.preview
+                  ? t('请在桌面 App 中生成')
+                  : showCode
+                    ? state.pairingCode
+                    : '•••••••• •••••••• ••••••••'
+              }}</code>
+              <div>
+                <button class="text-button" @click="showCode = !showCode">
+                  {{ showCode ? t('隐藏') : t('显示') }}</button
+                ><button
+                  class="text-button"
+                  :disabled="busy || state.preview"
+                  @click="emit('action', { type: 'copyPairing' })"
+                >
+                  <AppIcon name="copy" :size="14" />{{ t('复制') }}</button
+                ><button
+                  class="text-button"
+                  :disabled="locked || state.preview"
+                  @click="emit('action', { type: 'rotatePairing' })"
+                >
+                  {{ t('重新生成') }}
+                </button>
+              </div>
+            </details>
           </div>
         </div>
         <p class="hint">
@@ -208,11 +258,12 @@ async function connectDevices() {
             ><input
               v-model="pairingCode"
               :disabled="locked"
-              type="password"
               autocomplete="off"
               spellcheck="false"
               :placeholder="
-                state.hasSavedPairing ? t('已保存配对，留空复用') : t('粘贴 SB1- 开头的完整配对码')
+                state.hasSavedPairing
+                  ? t('已保存配对，留空复用')
+                  : t('输入 6 位数字短码，或粘贴 SB1- 完整密钥')
               "
           /></label>
         </div>
@@ -287,5 +338,32 @@ async function connectDevices() {
 <style scoped>
 .fallback-address {
   margin-top: 20px;
+}
+.short-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 8px;
+}
+.short-pin-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26px;
+  letter-spacing: 3px;
+  color: var(--green);
+}
+.short-pin-code.expired {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.legacy-pairing-key {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.legacy-pairing-key summary {
+  cursor: pointer;
+  margin-bottom: 8px;
 }
 </style>

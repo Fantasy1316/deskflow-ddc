@@ -122,7 +122,9 @@ pub enum Action {
     ChooseDeskflow {},
     UseBundledEngine {},
     RotatePairing {},
+    RefreshShortPairing {},
     CopyPairing {},
+    CopyShortPairing {},
     OpenAccessibility {},
     CheckAccessibility {},
     OpenDataFolder {},
@@ -260,9 +262,16 @@ async fn dispatch(app: &tauri::AppHandle, runtime: &Arc<Runtime>, action: Action
         Action::Discover {} => runtime.discover().await,
         Action::CheckAccessibility {} => runtime.check_accessibility().await,
         Action::RotatePairing {} => runtime.rotate_pairing().await,
+        Action::RefreshShortPairing {} => runtime.refresh_short_pairing().await,
         Action::CopyPairing {} => {
             app.clipboard()
                 .write_text(runtime.snapshot().await.pairing_code)?;
+            Ok(())
+        }
+        Action::CopyShortPairing {} => {
+            if let Some(pin) = runtime.snapshot().await.short_pairing_code {
+                app.clipboard().write_text(pin)?;
+            }
             Ok(())
         }
         Action::UseBundledEngine {} => {

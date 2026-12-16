@@ -979,4 +979,15 @@ export const enMessages: Record<string, string> = {
     'Monitor firmware declares VCP 0x60 input switching, but did not list specific input codes.',
   '查看显示器切源兼容性清单与品牌避坑指南':
     'View Monitor Compatibility List & Brand Guide',
+  '已过期': 'Expired',
+  '{time} 后过期': 'Expires in {time}',
+  '6 位短配对码（推荐）': '6-Digit Pairing Code (Recommended)',
+  '复制短码': 'Copy Code',
+  '刷新短码': 'Refresh Code',
+  '3 分钟有效，连续输错 5 次自动作废；认证后会自动下发 256 位长期加密密钥。':
+    'Valid for 3 minutes; resets after 5 wrong attempts. Provisions a 256-bit long-term key automatically.',
+  '旧版 / 高级：完整 256 位配对密钥（SB1-）': 'Legacy / Advanced: Full 256-bit Pairing Key (SB1-)',
+  '输入 6 位数字短码，或粘贴 SB1- 完整密钥': 'Enter 6-digit code or paste full SB1- key',
+  '6 位配对码已复制': '6-digit pairing code copied',
+  '已生成新的 6 位配对码': 'New 6-digit pairing code generated',
 }

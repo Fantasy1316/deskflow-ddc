@@ -119,6 +119,10 @@ pub struct Snapshot {
     pub switch_progress: Option<SwitchProgress>,
     pub emergency_stopping: bool,
     pub pairing_code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_pairing_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_pairing_expires_at: Option<i64>,
     pub has_saved_pairing: bool,
     pub dependencies: Dependencies,
     pub diagnostics: Value,
@@ -170,6 +174,8 @@ impl Snapshot {
             switch_progress: None,
             emergency_stopping: false,
             pairing_code: store.pairing.clone(),
+            short_pairing_code: None,
+            short_pairing_expires_at: None,
             has_saved_pairing: store.value.trusted_peer.is_some(),
             dependencies: Dependencies {
                 deskflow: false,
@@ -240,14 +246,53 @@ pub struct Dependencies {
     pub display_control: bool,
     pub accessibility: bool,
 }
+struct ShortPin {
+    code: String,
+    expires_at: std::time::Instant,
+    expires_at_ms: i64,
+    failed_attempts: u8,
+}
+impl ShortPin {
+    fn generate() -> Self {
+        let code = protocol::new_short_pin();
+        let ttl = protocol::SHORT_PIN_TTL;
+        let expires_at = std::time::Instant::now() + ttl;
+        let expires_at_ms =
+            (chrono::Utc::now() + chrono::Duration::seconds(ttl.as_secs() as i64))
+                .timestamp_millis();
+        Self {
+            code,
+            expires_at,
+            expires_at_ms,
+            failed_attempts: 0,
+        }
+    }
+    fn active_code(&self) -> Option<String> {
+        if std::time::Instant::now() < self.expires_at {
+            Some(self.code.clone())
+        } else {
+            None
+        }
+    }
+}
 struct Inner {
     store: Store,
     state: Snapshot,
     diagnostics: Diagnostics,
     sequence: u64,
     diagnostic_line: Option<(String, u64, std::time::Instant)>,
+    short_pin: ShortPin,
+    pending_short_pin: Option<String>,
 }
 impl Inner {
+    fn sync_short_pin(&mut self) {
+        self.state.short_pairing_code = Some(self.short_pin.code.clone());
+        self.state.short_pairing_expires_at = Some(self.short_pin.expires_at_ms);
+    }
+    fn regenerate_short_pin(&mut self) {
+        self.short_pin = ShortPin::generate();
+        self.sync_short_pin();
+    }
     fn replace_pairing(&mut self, code: String) -> Result<()> {
         // Invalidate routing only after credentials/settings were committed.
         self.store.set_pairing(code.clone())?;
@@ -334,7 +379,10 @@ impl Runtime {
         };
         diagnostics.protect(store.pairing.clone());
         let fingerprint = engine::identity(&directory)?;
-        let state = Snapshot::new(&store, &diagnostics);
+        let short_pin = ShortPin::generate();
+        let mut state = Snapshot::new(&store, &diagnostics);
+        state.short_pairing_code = Some(short_pin.code.clone());
+        state.short_pairing_expires_at = Some(short_pin.expires_at_ms);
         let (updates, _) = watch::channel(state.clone());
         let (observed, _) = broadcast::channel(32);
         let (completed, _) = broadcast::channel(32);
@@ -350,6 +398,8 @@ impl Runtime {
                 diagnostics,
                 sequence: 0,
                 diagnostic_line: None,
+                short_pin,
+                pending_short_pin: None,
             }),
             platform: Platform::new(resources),
             discovery: Mutex::new(None),
@@ -761,7 +811,14 @@ impl Runtime {
         ensure!(!i.state.running, "请先停止共享");
         let code = protocol::new_pairing();
         i.replace_pairing(code)?;
+        i.regenerate_short_pin();
         self.transfers.pause_all();
+        self.publish();
+        Ok(())
+    }
+    pub async fn refresh_short_pairing(&self) -> Result<()> {
+        let mut i = self.inner.lock().await;
+        i.regenerate_short_pin();
         self.publish();
         Ok(())
     }
@@ -856,24 +913,49 @@ impl Runtime {
                 "所选独立屏幕已断开，请重新选择"
             }
         );
-        if c.role == "client" {
+        if c.role == "host" {
+            let mut i = self.inner.lock().await;
+            if i.short_pin.active_code().is_none() {
+                i.regenerate_short_pin();
+                self.publish();
+            }
+        } else {
             let mut i = self.inner.lock().await;
             let pairing = pairing.filter(|p| !p.trim().is_empty());
             ensure!(
                 pairing.is_some() || i.store.value.trusted_peer.is_some(),
                 "首次连接请填写提供端配对码"
             );
-            let code = pairing.unwrap_or_else(|| i.store.pairing.clone());
-            protocol::pairing_key(code.trim())?;
-            ensure!(
-                !c.peer_address.is_empty()
-                    || !c.fallback_ips.is_empty()
-                    || (i.store.value.trusted_peer.is_some() && code.trim() == i.store.pairing),
-                "请选择发现的电脑，或填写主机名和备用 IP"
-            );
-            if code.trim() != i.store.pairing {
-                i.replace_pairing(code.trim().into())?;
-                self.transfers.pause_all();
+            i.pending_short_pin = None;
+            if let Some(entered) = pairing {
+                if let Some(pin) = protocol::normalize_short_pin(&entered) {
+                    ensure!(
+                        !c.peer_address.is_empty() || !c.fallback_ips.is_empty(),
+                        "请选择发现的电脑，或填写主机名和备用 IP"
+                    );
+                    i.pending_short_pin = Some(pin);
+                } else {
+                    let trimmed = entered.trim();
+                    protocol::pairing_key(trimmed)?;
+                    ensure!(
+                        !c.peer_address.is_empty()
+                            || !c.fallback_ips.is_empty()
+                            || (i.store.value.trusted_peer.is_some()
+                                && trimmed == i.store.pairing),
+                        "请选择发现的电脑，或填写主机名和备用 IP"
+                    );
+                    if trimmed != i.store.pairing {
+                        i.replace_pairing(trimmed.into())?;
+                        self.transfers.pause_all();
+                    }
+                }
+            } else {
+                ensure!(
+                    !c.peer_address.is_empty()
+                        || !c.fallback_ips.is_empty()
+                        || i.store.value.trusted_peer.is_some(),
+                    "请选择发现的电脑，或填写主机名和备用 IP"
+                );
             }
             i.state.pairing_code = i.store.pairing.clone();
             i.state.has_saved_pairing = i.store.value.trusted_peer.is_some();
@@ -978,6 +1060,7 @@ impl Runtime {
             i.state.running = false;
             i.state.listening = false;
             i.state.connected = false;
+            i.pending_short_pin = None;
         }
         if let Some(discovery) = self.discovery.lock().await.as_mut() {
             discovery.stop_advertising();
