@@ -135,17 +135,6 @@ async function connectDevices() {
         </div>
       </div>
     </form>
-    <details class="legacy-import">
-      <summary>{{ t('从 0.1 版本迁移配置') }}</summary>
-      {{ t('0.2 的身份和配置独立于 0.1。可导入旧版设备设置，之后需要重新配对。') }}
-      <button
-        class="text-button"
-        :disabled="locked"
-        @click="emit('action', { type: 'importLegacyConfig' })"
-      >
-        {{ t('导入旧版配置') }}
-      </button>
-    </details>
     <div class="panel">
       <div class="panel-heading">
         <span class="section-icon"><AppIcon name="link" /></span>
