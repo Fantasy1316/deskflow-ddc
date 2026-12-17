@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import AppIcon from './AppIcon.vue'
 import type { Action } from '../shared/types'
 import WorkspaceOverview from './dashboard/WorkspaceOverview.vue'
 import DisplaySourcePicker from './dashboard/DisplaySourcePicker.vue'
 import type { Snapshot } from '../shared/types'
-import { deviceName, pictureCommandLabel, shortDeviceName } from '../shared/workspace'
+import { shortDeviceName } from '../shared/workspace'
 import {
   dismissPeerDdcUpgrade,
   getDismissedPeerDdcPeers,
@@ -30,6 +30,7 @@ const emit = defineEmits<{
   action: [action: Action]
 }>()
 const dismissedPeers = ref<string[]>(getDismissedPeerDdcPeers())
+const sourcePickerOpen = shallowRef(false)
 const showPeerDdcUpgrade = computed(() =>
   shouldRecommendPeerDdcUpgrade(props.state, dismissedPeers.value),
 )
@@ -62,12 +63,6 @@ const displayOnly = computed(() => props.state.config.mode === 'display-only')
 const ready = computed(() =>
   displayOnly.value ? props.state.running : props.state.engine === 'ready' && props.state.connected,
 )
-const activeName = computed(() =>
-  props.state.activeDeviceId
-    ? deviceName(props.state, props.state.activeDeviceId)
-    : t('尚未建立键鼠共享'),
-)
-const picture = computed(() => pictureCommandLabel(props.state))
 const steps = computed(() =>
   displayOnly.value
     ? [
@@ -212,8 +207,15 @@ const shortcut = computed(() =>
       @switch="$emit('switch', $event)"
       @lock-peer="$emit('lockPeer')"
       @navigate="$emit('navigate', $event)"
+      @detect-source="$emit('action', { type: 'detectDisplaySource' })"
+      @confirm-source="sourcePickerOpen = !sourcePickerOpen"
     />
-    <DisplaySourcePicker :state="state" :busy="busy" @action="$emit('action', $event)" />
+    <DisplaySourcePicker
+      v-model:expanded="sourcePickerOpen"
+      :state="state"
+      :busy="busy"
+      @action="$emit('action', $event)"
+    />
     <section v-if="!ready" class="setup-guide panel" aria-labelledby="setup-title">
       <div class="section-heading">
         <h2 id="setup-title">{{ state.running ? t('连接准备') : t('开始使用') }}</h2>
@@ -250,54 +252,6 @@ const shortcut = computed(() =>
         </button>
       </div>
     </section>
-    <div class="status-overview">
-      <article class="status-card">
-        <span class="status-label"
-          ><AppIcon :name="displayOnly ? 'monitor' : 'link'" :size="18" />{{
-            displayOnly ? t('控制方式') : t('设备连接')
-          }}</span
-        ><strong>{{
-          displayOnly
-            ? t('本机直接发送 DDC')
-            : state.connected
-              ? shortDeviceName(state.peer?.name) || t('对端已连接')
-              : state.running
-                ? t('等待对端连接')
-                : t('尚未连接')
-        }}</strong>
-        <p>
-          {{
-            displayOnly
-              ? t('不建立网络连接，不启动 Deskflow')
-              : state.connected
-                ? ready
-                  ? t('控制连接与键鼠引擎已就绪')
-                  : t('控制连接已认证，键鼠引擎未就绪')
-                : t('请保持两台电脑位于同一局域网')
-          }}
-        </p>
-      </article>
-      <article class="status-card">
-        <span class="status-label"
-          ><AppIcon name="keyboard" :size="18" />{{ t('键鼠当前归属') }}</span
-        ><strong>{{
-          displayOnly ? t('不转移键鼠') : state.switching ? t('正在协调切换…') : activeName
-        }}</strong>
-        <p>
-          {{
-            displayOnly
-              ? t('键盘鼠标继续由当前系统或其他软件管理。')
-              : t('键鼠可独立跨屏，不代表显示器画面已切换。')
-          }}
-        </p>
-      </article>
-      <article class="status-card">
-        <span class="status-label"
-          ><AppIcon name="monitor" :size="18" />{{ t('画面来源状态') }}</span
-        ><strong>{{ picture }}</strong>
-        <p>{{ t('软件未确认物理画面，请以显示器实际显示为准。') }}</p>
-      </article>
-    </div>
     <div class="shortcut-strip">
       <span
         ><AppIcon name="keyboard" :size="18" />{{
@@ -313,9 +267,6 @@ const shortcut = computed(() =>
         {{ displayOnly ? t('查看切换设置') : t('查看共享设置') }}<AppIcon name="chevron" :size="14" />
       </button>
     </div>
-    <p v-if="!displayOnly" class="hint">
-      {{ t('Mac 上 Alt 对应 Option；F 功能键可能需要同时按 Fn。异常时可尝试 Ctrl + Alt + Esc 恢复键鼠。') }}
-    </p>
   </section>
 </template>
 

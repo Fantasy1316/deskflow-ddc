@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, watch } from 'vue'
 import type { Action, Snapshot } from '../../shared/types'
 import { t } from '../../i18n'
 
 const props = defineProps<{ state: Snapshot; busy: boolean }>()
 defineEmits<{ action: [action: Action] }>()
-const expanded = shallowRef(false)
+const expanded = defineModel<boolean>('expanded', { default: false })
 const checking = computed(() => props.state.displaySource?.kind === 'checking')
 const unknown = computed(
   () =>
@@ -14,7 +14,11 @@ const unknown = computed(
     !props.state.displayDeviceId,
 )
 const visible = computed(
-  () => props.state.config.mode === 'sharing' && props.state.connected && !!props.state.peer,
+  () =>
+    props.state.config.mode === 'sharing' &&
+    props.state.connected &&
+    !!props.state.peer &&
+    (checking.value || unknown.value || expanded.value),
 )
 const disabled = computed(
   () => props.busy || props.state.switching || props.state.emergencyStopping || checking.value,
@@ -72,22 +76,6 @@ watch(
           {{ t('重新检测') }}
         </button>
         <button v-if="!unknown" class="text-button" @click="expanded = false">{{ t('取消') }}</button>
-      </div>
-    </template>
-    <template v-else>
-      <span>{{ t('画面与记录不一致时，可重新确认。') }}</span>
-      <div class="source-actions">
-        <button
-          v-if="state.config.displayMethod !== 'signal'"
-          class="text-button"
-          :disabled="disabled"
-          @click="$emit('action', { type: 'detectDisplaySource' })"
-        >
-          {{ t('重新检测') }}
-        </button>
-        <button class="text-button" :disabled="disabled" @click="expanded = true">
-          {{ t('确认当前画面') }}
-        </button>
       </div>
     </template>
   </div>

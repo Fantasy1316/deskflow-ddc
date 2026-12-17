@@ -10,7 +10,13 @@ import {
 } from '../../shared/workspace'
 import { t } from '../../i18n'
 const props = defineProps<{ state: Snapshot; busy: boolean }>()
-defineEmits<{ switch: [target: 'local' | 'peer']; lockPeer: []; navigate: [page: string] }>()
+defineEmits<{
+  switch: [target: 'local' | 'peer']
+  lockPeer: []
+  navigate: [page: string]
+  detectSource: []
+  confirmSource: []
+}>()
 const displayOnly = computed(() => props.state.config.mode === 'display-only')
 const ready = computed(() =>
   displayOnly.value
@@ -66,11 +72,20 @@ const controlLabel = computed(() =>
       ? t('正在协调切换…')
       : t('键鼠：{name}', { name: activeName.value }),
 )
-const localActionLabel = computed(() =>
-  displayOnly.value ? t('切到本机输入') : t('切到 {name}', { name: localDisplayName.value }),
+const localActionLabel = computed(() => (displayOnly.value ? t('切到本机输入') : t('切到本机')))
+const peerActionLabel = computed(() => (displayOnly.value ? t('切到另一输入') : t('切到对端')))
+const sourceActionsVisible = computed(
+  () =>
+    !displayOnly.value &&
+    props.state.connected &&
+    !!props.state.peer &&
+    props.state.displaySource?.kind !== 'checking' &&
+    props.state.displaySource?.kind !== 'unknown' &&
+    props.state.displayStatus === 'commanded' &&
+    !!props.state.displayDeviceId,
 )
-const peerActionLabel = computed(() =>
-  displayOnly.value ? t('切到另一输入') : t('切到 {name}', { name: peerDisplayName.value }),
+const sourceActionsDisabled = computed(
+  () => props.busy || props.state.switching || !!props.state.emergencyStopping,
 )
 const monitorName = computed(
   () =>
@@ -188,7 +203,6 @@ const clipboardProgress = computed(() => {
         </div>
         <div class="display-stand"></div>
         <div class="display-foot"></div>
-        <span class="display-caption">{{ t('同一块显示器 · 画面以实际显示为准') }}</span>
       </div>
       <div class="connection-line" aria-hidden="true">
         <span></span><AppIcon name="switch" :size="18" /><span></span>
@@ -256,17 +270,17 @@ const clipboardProgress = computed(() => {
           :disabled="!ready || busy"
           @click="$emit('lockPeer')"
         >
-          <span class="button-label">{{ t('锁定 {name}', { name: peerDisplayName }) }}</span></button
+          <AppIcon name="lock" :size="15" /><span class="button-label">{{ t('锁屏') }}</span></button
         ><button
-          class="button secondary compact"
-          :title="localActionLabel"
+          :class="['button', localHasPicture ? 'secondary' : 'primary', 'compact']"
+          :title="t('切到 {name}', { name: localDisplayName })"
           :disabled="disabled"
           @click="$emit('switch', 'local')"
         >
           <span class="button-label">{{ localActionLabel }}</span></button
         ><button
-          class="button primary compact"
-          :title="peerActionLabel"
+          :class="['button', localHasPicture ? 'primary' : 'secondary', 'compact']"
+          :title="t('切到 {name}', { name: peerDisplayName })"
           :disabled="disabled"
           @click="$emit('switch', 'peer')"
         >
@@ -292,7 +306,7 @@ const clipboardProgress = computed(() => {
     <div class="workspace-note">
       <span>{{
         displayOnly
-          ? t('所有指令从本机发送，若切走后无法切回，请使用显示器实体按键恢复。')
+          ? t('单机 DDC 切屏 · 不启动键鼠共享')
           : !ready
             ? t('控制连接与键鼠引擎就绪后可切换，请先完成配对并开始共享。')
             : videoMode === 'manual'
@@ -300,10 +314,30 @@ const clipboardProgress = computed(() => {
               : videoMode === 'keep'
                 ? t('按独立屏幕配置转移键鼠')
                 : t('已启用鼠标跨屏时跟随切换画面')
-      }}</span
-      ><button class="text-button" @click="$emit('navigate', 'display')">
-        {{ t('检查显示器配置') }}<AppIcon name="chevron" :size="14" />
-      </button>
+      }}</span>
+      <div class="workspace-note-actions">
+        <button
+          v-if="sourceActionsVisible && state.config.displayMethod !== 'signal'"
+          type="button"
+          class="text-button"
+          :disabled="sourceActionsDisabled"
+          @click="$emit('detectSource')"
+        >
+          {{ t('重新检测') }}
+        </button>
+        <button
+          v-if="sourceActionsVisible"
+          type="button"
+          class="text-button"
+          :disabled="sourceActionsDisabled"
+          @click="$emit('confirmSource')"
+        >
+          {{ t('确认画面') }}
+        </button>
+        <button type="button" class="text-button" @click="$emit('navigate', 'display')">
+          {{ t('显示器配置') }}<AppIcon name="chevron" :size="14" />
+        </button>
+      </div>
     </div>
   </section>
 </template>
@@ -734,6 +768,12 @@ const clipboardProgress = computed(() => {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.6;
+  flex-wrap: wrap;
+}
+.workspace-note-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
   flex-wrap: wrap;
 }
 .workspace-note .text-button {

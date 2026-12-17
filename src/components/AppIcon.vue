@@ -33,6 +33,7 @@ import {
   MessageSquare,
   Heart,
   Code2,
+  Lock,
 } from 'lucide-vue-next'
 const icons = {
   monitor: Monitor,
@@ -68,6 +69,7 @@ const icons = {
   message: MessageSquare,
   heart: Heart,
   code: Code2,
+  lock: Lock,
 }
 defineProps<{ name: keyof typeof icons; size?: number }>()
 </script>

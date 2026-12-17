@@ -118,8 +118,8 @@ describe('truthful workspace state', () => {
           h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
       }),
     )
-    expect(html).toContain('键鼠当前归属')
-    expect(html).toContain('软件未确认物理画面')
+    expect(html).toContain('切到本机')
+    expect(html).toContain('切到对端')
     expect(html).toContain('切到 MacBook')
     expect(html).toContain('切到 工作电脑')
     expect(html).not.toContain('一块屏幕，两台电脑。')
@@ -365,7 +365,7 @@ describe('standalone display mode', () => {
     expect(html).toContain('切到本机输入')
     expect(html).toContain('切到另一输入')
     expect(html).toContain('无需运行对端应用')
-    expect(html).toContain('不建立网络连接，不启动 Deskflow')
+    expect(html).toContain('单机 DDC 切屏 · 不启动键鼠共享')
     expect(html).not.toContain('等待连接 · 接收键鼠')
     expect(html).not.toContain('配对设备')
     expect(html).not.toContain('Ctrl + Alt + Esc')
