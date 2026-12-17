@@ -195,7 +195,7 @@ async function connectDevices() {
               {{ t('3 分钟有效，连续输错 5 次自动作废；认证后会自动下发 256 位长期加密密钥。') }}
             </p>
             <details class="legacy-pairing-key">
-              <summary>{{ t('旧版 / 高级：完整 256 位配对密钥（SB1-）') }}</summary>
+              <summary>{{ t('完整 256 位配对密钥（兼容旧版 SB1-）') }}</summary>
               <code :class="{ 'copyable-text': showCode && !state.preview }">{{
                 state.preview
                   ? t('请在桌面 App 中生成')
@@ -203,7 +203,7 @@ async function connectDevices() {
                     ? state.pairingCode
                     : '•••••••• •••••••• ••••••••'
               }}</code>
-              <div>
+              <div class="legacy-key-actions">
                 <button class="text-button" @click="showCode = !showCode">
                   {{ showCode ? t('隐藏') : t('显示') }}</button
                 ><button
@@ -354,5 +354,18 @@ async function connectDevices() {
 .legacy-pairing-key summary {
   cursor: pointer;
   margin-bottom: 8px;
+}
+.legacy-key-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.connection-address .field-label:not(:first-child) {
+  margin-top: 14px;
+}
+.connection-address small {
+  margin-top: 10px;
 }
 </style>
