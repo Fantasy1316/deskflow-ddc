@@ -39,9 +39,9 @@ impl Runtime {
                 .await
                 .with_context(|| {
                     if switching_from_inactive {
-                        "通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式"
+                        "通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式"
                     } else {
-                        "通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」"
+                        "通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」"
                     }
                 });
             ensure!(self.current(link), "共享会话已结束");

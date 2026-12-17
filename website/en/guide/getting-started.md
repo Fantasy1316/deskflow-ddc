@@ -47,7 +47,7 @@ Open **Display & Input**:
 2. Click **Detect Protocol** — if your monitor reports MCCS Capabilities, clickable **Set Local / Set Peer** chips appear automatically.
 3. Save the mapping and visually verify both switch directions.
 
-> If **Detect Protocol** cannot read a local input source, a guidance card appears right below with one-click buttons to switch to **Auto Switch (Signal Fallback)** (auto-selecting your external output if only one is available) or **Peer DDC Proxy** — see [Display Switching & Hybrid Mode](/en/guide/display-switching).
+> If **Detect Protocol** cannot read a local input source, a guidance card appears right below with one-click buttons to switch to **Signal Switch** (auto-selecting your external output if only one is available) or **Peer DDC Proxy** — see [Display Switching & Hybrid Mode](/en/guide/display-switching).
 
 ## 5. Default Hotkeys
 

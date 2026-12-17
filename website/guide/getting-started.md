@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 5 分钟上手 Deskflow DDC：在 macOS、Windows 与 Ubuntu 间安装配对、配置 DDC/CI 或 Auto Switch 切屏并共享键鼠剪贴板与文件。
+description: 5 分钟上手 Deskflow DDC：在 macOS、Windows 与 Ubuntu 间安装配对、配置 DDC/CI 或 Signal Switch 切屏并共享键鼠剪贴板与文件。
 ---
 
 # 快速开始
@@ -47,7 +47,7 @@ Deskflow DDC 可以让你在 **1 台共用显示器 + 2 台电脑（Mac / Window
 2. 点击 **开始检测**，如果显示器固件支持 Capabilities 上报，界面会直接列出可用输入源按钮，分别点选「设为本机」与「设为对端」。
 3. 点击 **保存输入源映射**，然后分别测试两个方向确认画面切换正常。
 
-> 如果点击「开始检测」后未能读到本机显示器输入源，界面会自动弹出引导卡片，支持一键改用 **Auto Switch 信号切屏**（若仅有一块可用外接屏会自动选中）或 **由对端代理 DDC 切屏**，详见 [显示器切屏与混合模式](/guide/display-switching)。
+> 如果点击「开始检测」后未能读到本机显示器输入源，界面会自动弹出引导卡片，支持一键改用 **Signal Switch 信号切屏**（若仅有一块可用外接屏会自动选中）或 **由对端代理 DDC 切屏**，详见 [显示器切屏与混合模式](/guide/display-switching)。
 
 ## 5. 默认快捷键
 

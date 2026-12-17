@@ -1273,7 +1273,7 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
         );
         ensure!(
             c.display_method == DisplayMethod::Ddc || peer.display_method == DisplayMethod::Ddc,
-            "“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Auto Switch 信号切屏搭配使用"
+            "“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Signal Switch 信号切屏搭配使用"
         );
     }
     let any_signal =
@@ -1554,14 +1554,14 @@ mod tests {
         p.display_method = DisplayMethod::Signal;
         p.cross_screen_video = "manual".into();
         let err = validate_peer(&c, id, None, &p).unwrap_err().to_string();
-        assert!(err.contains("不能与 Auto Switch 信号切屏搭配使用"), "unexpected: {err}");
+        assert!(err.contains("不能与 Signal Switch 信号切屏搭配使用"), "unexpected: {err}");
 
         // Signal + PeerDdc rejected
         c.display_method = DisplayMethod::Signal;
         c.cross_screen_video = "manual".into();
         p.display_method = DisplayMethod::PeerDdc;
         let err = validate_peer(&c, id, None, &p).unwrap_err().to_string();
-        assert!(err.contains("不能与 Auto Switch 信号切屏搭配使用"), "unexpected: {err}");
+        assert!(err.contains("不能与 Signal Switch 信号切屏搭配使用"), "unexpected: {err}");
     }
 
     #[test]

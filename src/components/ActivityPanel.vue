@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
+import HelpTip from './HelpTip.vue'
 import { locale, t } from '../i18n'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import type { LogEntry } from '../shared/types'
@@ -16,35 +17,24 @@ const time = (value: string) =>
   <section>
     <div class="page-heading activity-heading">
       <div>
-        <h1>{{ t('活动记录') }}</h1>
+        <h1>
+          {{ t('活动记录') }}
+          <HelpTip :label="t('日志说明')">
+            <p>
+              {{
+                preview
+                  ? t('请在桌面 App 中导出诊断日志。')
+                  : t(
+                      '日志跨重启保留，最多 5 个文件、每个 2 MB。导出文件包含版本、运行状态与近期日志。',
+                    )
+              }}
+            </p>
+            <p>{{ t('包含设备名和局域网地址；不收集键鼠操作或剪贴板内容，配对码与私钥会过滤。') }}</p>
+          </HelpTip>
+        </h1>
         <p>{{ t('出现错误后，导出两台电脑的诊断日志即可协助排查。') }}</p>
       </div>
-      <button class="button primary" :disabled="busy || preview" @click="$emit('export')">
-        <AppIcon name="download" :size="16" />{{ t('导出诊断日志') }}
-      </button>
-    </div>
-    <div class="panel log-summary">
-      <div>
-        <strong>{{
-          preview ? t('诊断日志') : storageError ? t('日志写入失败') : t('已开启自动日志记录')
-        }}</strong>
-        <p>
-          {{
-            preview
-              ? t('请在桌面 App 中导出诊断日志。')
-              : storageError
-                ? t('部分记录暂存在内存中，请立即导出；退出后内存记录不会保留。')
-                : t(
-                    '日志跨重启保留，最多 5 个文件、每个 2 MB。导出文件包含版本、运行状态与近期日志。',
-                  )
-          }}
-        </p>
-        <p>{{ t('包含设备名和局域网地址；不收集键鼠操作或剪贴板内容，配对码与私钥会过滤。') }}</p>
-        <p v-if="storageError" class="storage-error copyable-text" role="alert">
-          {{ storageError }}
-        </p>
-      </div>
-      <div class="log-actions">
+      <div class="activity-toolbar">
         <button
           class="button secondary compact"
           :disabled="busy || preview"
@@ -52,9 +42,23 @@ const time = (value: string) =>
         >
           <AppIcon name="folder" :size="15" />{{ t('日志目录') }}
         </button>
-        <button class="text-button" :disabled="busy || preview" @click="$emit('openConfig')">
+        <button
+          class="button secondary compact"
+          :disabled="busy || preview"
+          @click="$emit('openConfig')"
+        >
           {{ t('配置目录') }}<AppIcon name="external" :size="12" />
         </button>
+        <button class="button primary" :disabled="busy || preview" @click="$emit('export')">
+          <AppIcon name="download" :size="16" />{{ t('导出诊断日志') }}
+        </button>
+      </div>
+    </div>
+    <div v-if="storageError" class="panel log-summary" role="alert">
+      <div>
+        <strong>{{ t('日志写入失败') }}</strong>
+        <p>{{ t('部分记录暂存在内存中，请立即导出；退出后内存记录不会保留。') }}</p>
+        <p class="storage-error copyable-text">{{ storageError }}</p>
       </div>
     </div>
     <div class="panel">
@@ -81,6 +85,12 @@ const time = (value: string) =>
 <style scoped>
 .activity-heading {
   flex-wrap: wrap;
+}
+.activity-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .log-summary {
   display: flex;

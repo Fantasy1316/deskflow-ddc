@@ -147,7 +147,7 @@ describe('display-guidance: config-time DDC fallback', () => {
     ).toBe(false)
   })
 
-  it('checks Auto Switch platform and mode boundaries', () => {
+  it('checks Signal Switch platform and mode boundaries', () => {
     expect(canUseAutoSwitch('darwin', 'sharing')).toBe(true)
     expect(canUseAutoSwitch('win32', 'sharing')).toBe(true)
     expect(canUseAutoSwitch('linux', 'sharing')).toBe(false)

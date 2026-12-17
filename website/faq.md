@@ -1,6 +1,6 @@
 ---
 title: 常见问题（Q&A）
-description: Deskflow DDC 常见问题解答：涵盖 Studio Display 支持、DDC/CI 读写差异、Auto Switch 混合切屏、Intel Mac、Windows 锁屏控制与局域网加密安全。
+description: Deskflow DDC 常见问题解答：涵盖 Studio Display 支持、DDC/CI 读写差异、Signal Switch 混合切屏、Intel Mac、Windows 锁屏控制与局域网加密安全。
 ---
 
 # 常见问题（Q&A）
@@ -18,7 +18,7 @@ description: Deskflow DDC 常见问题解答：涵盖 Studio Display 支持、DD
 常见原因有三个：
 1. **显示器固件拦截了写入**：部分显示器允许读取 VCP `0x60`，但禁止通过 DDC 修改输入源；点击「开始检测」查看 Capabilities 探测结果即可确认。
 2. **部分显示器只接受当前活动输入端的指令**：切走之后另一台电脑无法发回指令。
-3. **线缆/转接坞过滤**：无源转接头或扩展坞常会丢弃 I²C 写入包，建议换直连 DP / HDMI / USB-C 转 DP 线，或直接在该端改用 **Auto Switch 信号切屏**。
+3. **线缆/转接坞过滤**：无源转接头或扩展坞常会丢弃 I²C 写入包，建议换直连 DP / HDMI / USB-C 转 DP 线，或直接在该端改用 **Signal Switch 信号切屏**。
 
 ### Q：为什么读不到当前输入值，还能用 DDC 切屏吗？
 **有可能可以。** 不少显示器不支持「读取」`0x60` 当前值，但支持「写入」切换。请直接在「显示器与输入」页面填入接口参考值（例如 DP1=`15`、HDMI1=`17`、USB-C=`27`）并分别测试两个方向，以亲眼看到的实际画面为准。
@@ -26,17 +26,17 @@ description: Deskflow DDC 常见问题解答：涵盖 Studio Display 支持、DD
 ### Q：一端能用 DDC 切屏，另一端切不回去怎么办？
 有两种推荐方案，可按显示器特性二选一：
 1. **由对端代理 DDC 切屏（优先推荐）**：在无 DDC 的那台电脑选择 **由对端代理 DDC 切屏**（免配本机显示器），两端联网后统一委托支持 DDC 的一端执行双向切屏，切换更快且不会触发窗口重排。
-2. **混合切屏模式（Auto Switch 兜底）**：如果显示器不支持从非活动输入口接收 DDC 或切屏后自动回弹，把无 DDC 一端改为 **Auto Switch 信号切屏**（若之前升级了代理模式，工作台也会提示一键退回并记住偏好）。
+2. **混合切屏模式（Signal Switch 兜底）**：如果显示器不支持从非活动输入口接收 DDC 或切屏后自动回弹，把无 DDC 一端改为 **Signal Switch 信号切屏**（若之前升级了代理模式，工作台也会提示一键退回并记住偏好）。
 
-### Q：Intel Mac 支持 DDC 探测和 Auto Switch 信号切屏吗？
-**支持。** Apple Silicon 与 Intel（macOS 14+）均已内置原生 DDC/CI 后端、MCCS `0xF3` Capabilities 能力探测以及 Auto Switch 信号切屏，无需安装 BetterDisplay。
+### Q：Intel Mac 支持 DDC 探测和 Signal Switch 信号切屏吗？
+**支持。** Apple Silicon 与 Intel（macOS 14+）均已内置原生 DDC/CI 后端、MCCS `0xF3` Capabilities 能力探测以及 Signal Switch 信号切屏，无需安装 BetterDisplay。
 
 ---
 
 ## 功能与使用
 
 ### Q：和原版 Deskflow / Barrier / Synergy 有什么区别？
-原版 Deskflow 负责跨设备共享键鼠与剪贴板，但**不控制显示器输入源**——如果你只有一台显示器，切过去之后还要手动按显示器物理按键换信号源。Deskflow DDC 内置了 Deskflow 1.27.0 引擎，并深度整合了显示器 DDC/CI 切源、Auto Switch 信号切屏、局域网加密文件传输、剪贴板文件复制粘贴与跨系统修饰键映射。
+原版 Deskflow 负责跨设备共享键鼠与剪贴板，但**不控制显示器输入源**——如果你只有一台显示器，切过去之后还要手动按显示器物理按键换信号源。Deskflow DDC 内置了 Deskflow 1.27.0 引擎，并深度整合了显示器 DDC/CI 切源、Signal Switch 信号切屏、局域网加密文件传输、剪贴板文件复制粘贴与跨系统修饰键映射。
 
 ### Q：必须两台电脑都安装 Deskflow DDC 吗？
 - **完整共享模式**（切画面 + 键鼠 + 剪贴板 + 文件传输）：**需要**两端都安装。

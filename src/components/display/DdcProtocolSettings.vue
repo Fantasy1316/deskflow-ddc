@@ -122,8 +122,8 @@ function select(event: Event) {
             <p>
               {{
                 result.capabilities.declaresInputAlt
-                  ? t('检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。')
-                  : t('该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。')
+                  ? t('检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「Signal Switch 信号切屏」。')
+                  : t('该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「Signal Switch 信号切屏」。')
               }}
             </p>
           </div>
@@ -167,7 +167,7 @@ function select(event: Event) {
         <p>
           {{
             allowAutoSwitch
-              ? t('可能受线缆、扩展坞或显示器固件限制。建议先改用「Auto Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。')
+              ? t('可能受线缆、扩展坞或显示器固件限制。建议先改用「Signal Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。')
               : t('可能受线缆、扩展坞或显示器固件限制。若另一台电脑支持 DDC/CI，可改用「由对端代理 DDC 切屏」，或继续手动填写测试。')
           }}
         </p>
@@ -179,7 +179,7 @@ function select(event: Event) {
             :disabled="locked"
             @click="emit('chooseMethod', 'signal')"
           >
-            {{ t('一键改用 Auto Switch 信号切屏') }}
+            {{ t('一键改用 Signal Switch 信号切屏') }}
           </button>
           <button
             v-else

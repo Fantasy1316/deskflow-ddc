@@ -1,6 +1,6 @@
 ---
 title: Display Switching & Hybrid Mode
-description: Learn how Deskflow DDC switches monitor inputs using DDC/CI (VCP 0x60 / 0xF4), MCCS Capabilities probing, Auto Switch signal fallback, and Hybrid Mode.
+description: Learn how Deskflow DDC switches monitor inputs using DDC/CI (VCP 0x60 / 0xF4), MCCS Capabilities probing, Signal Switch signal fallback, and Hybrid Mode.
 ---
 
 # Display Switching & Hybrid Mode
@@ -30,13 +30,13 @@ When Computer A supports DDC/CI cleanly but Computer B cannot send DDC (for exam
 - **How it works**: Computer B skips local monitor setup completely. Once connected over LAN, both switch directions (A → B and B → A) and input-source reads are routed to Computer A.
 - **Benefits**: Faster switching with no display disconnect or window rearrangement.
 - **Guided Upgrade & One-Click Revert**:
-  - If Computer B connects using **Auto Switch** and detects that Computer A already has DDC/CI configured, the Dashboard offers a non-blocking **Switch & Reconnect** banner to upgrade to Peer DDC Proxy in one click.
-  - If your monitor ignores DDC commands on an inactive port or bounces back to the previous input, Deskflow DDC detects it and offers a one-click **Revert to Auto Switch** button (remembering your preference per peer so it never nags again).
+  - If Computer B connects using **Signal Switch** and detects that Computer A already has DDC/CI configured, the Dashboard offers a non-blocking **Switch & Reconnect** banner to upgrade to Peer DDC Proxy in one click.
+  - If your monitor ignores DDC commands on an inactive port or bounces back to the previous input, Deskflow DDC detects it and offers a one-click **Revert to Signal Switch** button (remembering your preference per peer so it never nags again).
 - **Requirements**: Full Sharing mode only; requires the peer to use DDC/CI and a monitor that accepts DDC on inactive inputs (disabling `DP Deep Sleep` in the monitor OSD often helps).
 
-## Method 3: Auto Switch (Signal Fallback)
+## Method 3: Signal Switch
 
-When a port, dock, or monitor firmware ignores DDC writes, use **Auto Switch (Signal Fallback)**:
+When a port, dock, or monitor firmware ignores DDC writes, use **Signal Switch**:
 
 - **How it works**: Ensures the target computer's display output is active, moves input focus, and soft-disconnects the previous computer's external output so the monitor's built-in **Auto Input Switch** jumps automatically.
 - **Requirements**:
@@ -44,8 +44,8 @@ When a port, dock, or monitor firmware ignores DDC writes, use **Auto Switch (Si
   2. Keep a second active screen (such as a MacBook built-in display) enabled; mirrored mode is unsupported.
   3. Supported on **macOS (Apple Silicon & Intel)** and **Windows 10/11**.
 
-## Hybrid Switching (DDC on One Side + Auto Switch on the Other)
+## Hybrid Switching (DDC on One Side + Signal Switch on the Other)
 
 A very common setup is one-way DDC failure (for example, Windows DP switches cleanly via DDC, while a Mac's built-in HDMI port blocks DDC).
 
-Simply keep **DDC/CI** on the side that works and select **Auto Switch (Signal Fallback)** on the other — Deskflow DDC coordinates both sides automatically.
+Simply keep **DDC/CI** on the side that works and select **Signal Switch** on the other — Deskflow DDC coordinates both sides automatically.

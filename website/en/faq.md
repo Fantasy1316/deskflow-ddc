@@ -1,6 +1,6 @@
 ---
 title: Frequently Asked Questions (FAQ)
-description: Common questions about Deskflow DDC — Apple Studio Display, DDC/CI vs Auto Switch hybrid mode, Intel Mac support, Windows lock screen control, and LAN encryption.
+description: Common questions about Deskflow DDC — Apple Studio Display, DDC/CI vs Signal Switch hybrid mode, Intel Mac support, Windows lock screen control, and LAN encryption.
 ---
 
 # Frequently Asked Questions (FAQ)
@@ -18,7 +18,7 @@ Answers to the most common questions about Deskflow DDC. For step-by-step error 
 Three common reasons:
 1. **Firmware blocks DDC writes**: Some monitors allow reading VCP `0x60` but reject write commands. Click **Detect Protocol** to inspect its Capabilities string.
 2. **Active-input-only DDC**: Some monitors only accept DDC commands from whichever computer is currently displayed.
-3. **Cable or dock filtering**: USB-C hubs and passive adapters often strip I²C packets. Try a direct DP / HDMI / USB-C-to-DP cable, or switch that side to **Auto Switch (Signal Fallback)**.
+3. **Cable or dock filtering**: USB-C hubs and passive adapters often strip I²C packets. Try a direct DP / HDMI / USB-C-to-DP cable, or switch that side to **Signal Switch**.
 
 ### Q: What if reading the current input fails — can DDC switching still work?
 **Often yes.** Many monitors do not support reading `0x60` but still honor write commands. Enter the port codes manually (e.g. DP1=`15`, HDMI1=`17`, USB-C=`27`) and visually test both directions in **Display & Input**.
@@ -26,17 +26,17 @@ Three common reasons:
 ### Q: One computer switches fine via DDC, but the other cannot switch back. What should I do?
 You have two built-in options depending on your monitor firmware:
 1. **Peer DDC Proxy (Recommended first)**: On the non-DDC computer, choose **Peer DDC Proxy** (no local display setup needed). Once connected over LAN, both switch directions are delegated to the DDC-capable peer — faster switching with no window rearrangement.
-2. **Hybrid Mode (Auto Switch fallback)**: If your monitor ignores DDC commands on inactive ports or bounces back, switch the non-DDC side to **Auto Switch (Signal Fallback)** (Deskflow DDC also offers a one-click revert banner on the Dashboard and remembers your preference per peer).
+2. **Hybrid Mode (Signal Switch fallback)**: If your monitor ignores DDC commands on inactive ports or bounces back, switch the non-DDC side to **Signal Switch** (Deskflow DDC also offers a one-click revert banner on the Dashboard and remembers your preference per peer).
 
-### Q: Does Intel Mac support DDC Capabilities probing and Auto Switch signal fallback?
-**Yes.** Both Apple Silicon and Intel Macs (macOS 14+) include native DDC/CI, MCCS `0xF3` Capabilities probing, and Auto Switch signal fallback with no BetterDisplay required.
+### Q: Does Intel Mac support DDC Capabilities probing and Signal Switch signal fallback?
+**Yes.** Both Apple Silicon and Intel Macs (macOS 14+) include native DDC/CI, MCCS `0xF3` Capabilities probing, and Signal Switch signal fallback with no BetterDisplay required.
 
 ---
 
 ## Features & Usage
 
 ### Q: How is Deskflow DDC different from upstream Deskflow / Barrier / Synergy?
-Upstream Deskflow shares your keyboard, mouse, and clipboard, but does **not** switch monitor inputs. Deskflow DDC bundles Deskflow 1.27.0 offline and coordinates monitor switching (DDC/CI & Auto Switch), encrypted LAN file transfer, clipboard file copy/paste, and cross-OS modifier remapping in one app.
+Upstream Deskflow shares your keyboard, mouse, and clipboard, but does **not** switch monitor inputs. Deskflow DDC bundles Deskflow 1.27.0 offline and coordinates monitor switching (DDC/CI & Signal Switch), encrypted LAN file transfer, clipboard file copy/paste, and cross-OS modifier remapping in one app.
 
 ### Q: Do I have to install Deskflow DDC on both computers?
 - **Full Sharing mode** (display + input + clipboard + file transfer): **Yes**, install on both computers.

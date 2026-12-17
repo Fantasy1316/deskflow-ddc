@@ -1,11 +1,11 @@
 ---
 title: Monitor Compatibility List
-description: Community-verified monitor DDC/CI VCP input codes, brand OSD tips, and Auto Switch hybrid mode notes for Deskflow DDC.
+description: Community-verified monitor DDC/CI VCP input codes, brand OSD tips, and Signal Switch hybrid mode notes for Deskflow DDC.
 ---
 
 # Monitor Compatibility List
 
-Community-verified monitor DDC/CI input codes and Auto Switch signal fallback notes.
+Community-verified monitor DDC/CI input codes and Signal Switch signal fallback notes.
 
 > Want to add your monitor? [Submit a Monitor Compatibility Report](https://github.com/Fantasy1316/deskflow-ddc/issues/new?template=monitor-compatibility.yml) on GitHub!
 
@@ -20,6 +20,6 @@ Community-verified monitor DDC/CI input codes and Auto Switch signal fallback no
 
 ## Tips by Platform
 
-- **macOS (Apple Silicon & Intel)**: Prefer direct USB-C-to-DP or Thunderbolt cables; some built-in HDMI ports and docks block DDC. Use **Hybrid Mode** (Auto Switch on Mac + DDC on Windows) if needed.
+- **macOS (Apple Silicon & Intel)**: Prefer direct USB-C-to-DP or Thunderbolt cables; some built-in HDMI ports and docks block DDC. Use **Hybrid Mode** (Signal Switch on Mac + DDC on Windows) if needed.
 - **Windows 10/11**: Click **Detect Protocol** in **Display & Input** to read firmware-declared `vcp(60(...))` inputs directly.
 - **Ubuntu 24.04 (X11)**: Ensure `ddcutil` is installed and your user belongs to the `i2c` group.

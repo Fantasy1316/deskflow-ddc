@@ -255,7 +255,7 @@ impl Runtime {
         if source != target {
             if self.snapshot().await.peer_ddc_owner().is_some() {
                 bail!(
-                    "输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式"
+                    "输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式"
                 );
             }
             bail!("输入源尚未切到目标电脑，视频连接可能仍在恢复，请稍后重试");

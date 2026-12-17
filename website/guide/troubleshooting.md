@@ -5,7 +5,7 @@
 - **检查显示器 OSD**：确认显示器菜单中 **DDC/CI** 已开启。
 - **更换直连线缆**：很多 USB-C 扩展坞、分线器或无源转接头会过滤 DDC 信号，优先使用直连 DP / HDMI 或 USB-C 转 DP 线。
 - **关闭冲突软件**：Windows 上的 Monitorian / Twinkle Tray / 显示器官方控制软件，或 macOS 上的 BetterDisplay / MonitorControl 可能抢占 I²C 通道。
-- **改用混合切屏**：如果某一台电脑的接口本身硬件屏蔽 DDC，可仅在该端切换为 **Auto Switch 信号切屏**。
+- **改用混合切屏**：如果某一台电脑的接口本身硬件屏蔽 DDC，可仅在该端切换为 **Signal Switch 信号切屏**。
 
 ## 2. 连上之后鼠标无法跨屏
 

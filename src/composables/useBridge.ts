@@ -189,7 +189,7 @@ export function useBridge() {
         notify(
           targetMethod === 'peer-ddc'
             ? t('已切换为「由对端代理 DDC 切屏」并正在重新连接')
-            : t('已改回「Auto Switch 信号切屏」并正在重新连接'),
+            : t('已改回「Signal Switch 信号切屏」并正在重新连接'),
         )
       }
       return outcome

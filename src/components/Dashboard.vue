@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import AppIcon from './AppIcon.vue'
+import HelpTip from './HelpTip.vue'
 import type { Action } from '../shared/types'
 import WorkspaceOverview from './dashboard/WorkspaceOverview.vue'
 import DisplaySourcePicker from './dashboard/DisplaySourcePicker.vue'
@@ -183,10 +184,10 @@ const shortcut = computed(() =>
     </div>
     <div v-else-if="showPeerDdcRevert" class="guidance-banner revert" role="alert">
       <div class="guidance-copy">
-        <strong>{{ t('代理 DDC 切屏未生效？可一键改回 Auto Switch') }}</strong>
+        <strong>{{ t('代理 DDC 切屏未生效？可一键改回 Signal Switch') }}</strong>
         <p>
           {{
-            t('检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Auto Switch 信号切屏」。')
+            t('检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Signal Switch 信号切屏」。')
           }}
         </p>
       </div>
@@ -197,7 +198,7 @@ const shortcut = computed(() =>
           :disabled="busy || switchingMethod"
           @click="revertToAutoSwitch"
         >
-          {{ switchingMethod ? t('正在切换并重连…') : t('改回 Auto Switch 信号切屏') }}
+          {{ switchingMethod ? t('正在切换并重连…') : t('改回 Signal Switch 信号切屏') }}
         </button>
       </div>
     </div>
@@ -258,7 +259,13 @@ const shortcut = computed(() =>
           displayOnly || state.config.role === 'host'
             ? t('切换快捷键')
             : t('快捷键由键鼠提供端设置')
-        }}</span
+        }}<HelpTip v-if="!displayOnly" :label="t('快捷键说明')">
+          <p>
+            {{
+              t('Mac 上 Alt 对应 Option；F 功能键可能需要同时按 Fn。异常时可尝试 Ctrl + Alt + Esc 恢复键鼠。')
+            }}
+          </p>
+        </HelpTip></span
       >
       <div v-if="displayOnly || state.config.role === 'host'" class="keys">
         <kbd v-for="key in shortcut" :key="key">{{ key }}</kbd>

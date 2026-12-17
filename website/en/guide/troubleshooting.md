@@ -5,7 +5,7 @@
 - Confirm **DDC/CI** is enabled in your monitor's OSD menu.
 - Prefer direct DP / HDMI or USB-C-to-DP cables — many USB-C hubs and adapters strip I²C/DDC traffic.
 - Quit conflicting DDC tools (Monitorian, Twinkle Tray, BetterDisplay, MonitorControl, or vendor utilities).
-- If one computer's port blocks DDC hardware-wise, switch just that side to **Auto Switch (Signal Fallback)**.
+- If one computer's port blocks DDC hardware-wise, switch just that side to **Signal Switch**.
 
 ## 2. Cursor Cannot Cross Screen Edge
 

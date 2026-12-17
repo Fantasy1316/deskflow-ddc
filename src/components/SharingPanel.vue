@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import HelpTip from './HelpTip.vue'
 import OperationModePicker from './OperationModePicker.vue'
 import SettingsLock from './SettingsLock.vue'
 import PointerSettings from './PointerSettings.vue'
@@ -71,13 +72,24 @@ const label = (value: string) =>
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="keyboard" /></span>
           <div>
-            <h2>{{ t('切换快捷键') }}</h2>
+            <h2>
+              {{ t('切换快捷键') }}
+              <HelpTip :label="t('快捷键说明')">
+                <p>
+                  {{
+                    t(
+                      '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。快捷键被系统或其他应用占用时可能无法响应。',
+                    )
+                  }}
+                </p>
+              </HelpTip>
+            </h2>
             <p>{{ t('画面与键鼠一起切换，由键鼠提供端处理全局快捷键。') }}</p>
           </div>
         </div>
-        <div v-if="!isHost" class="inline-info">
+        <p v-if="!isHost" class="hint">
           {{ t('本机是接收端，运行时使用提供端的快捷键和剪贴板设置。') }}
-        </div>
+        </p>
         <label class="field"
           ><span>{{ t('在两台电脑之间切换') }}</span
           ><select v-model="draft.shortcut" :disabled="locked || !isHost">
@@ -92,19 +104,19 @@ const label = (value: string) =>
             </option>
           </select></label
         >
-        <p class="hint">
-          {{
-            t(
-              '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。快捷键被系统或其他应用占用时可能无法响应。',
-            )
-          }}
-        </p>
         <div class="setting-row">
           <div>
             <strong>{{ t('恢复到键鼠提供端') }}</strong>
             <p>{{ t('保留快捷键，出现异常时尝试退回提供端。') }}</p>
           </div>
           <kbd>Ctrl + Alt + Esc</kbd>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>{{ t('锁定 Windows 接收端') }}</strong>
+            <p>{{ t('键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。') }}</p>
+          </div>
+          <kbd>Ctrl + Alt + Shift + L</kbd>
         </div>
       </div>
       <div v-if="reservedShortcut" class="inline-info" role="alert">
@@ -116,15 +128,6 @@ const label = (value: string) =>
         :busy="busy"
         @action="emit('action', $event)"
       />
-      <div class="panel">
-        <div class="setting-row">
-          <div>
-            <strong>{{ t('锁定 Windows 接收端') }}</strong>
-            <p>{{ t('键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。Mac 上 Alt 对应 Option。') }}</p>
-          </div>
-          <kbd>Ctrl + Alt + Shift + L</kbd>
-        </div>
-      </div>
       <ModifierSettings
         v-model="draft.modifierMapping"
         :locked="locked"

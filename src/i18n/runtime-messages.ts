@@ -53,18 +53,18 @@ const exactRuntimeMessages: Record<string, string> = {
     'Peer DDC Proxy switching is only available in Full Sharing mode',
   '两端都选择了“由对端代理 DDC 切屏”，至少需要一端启用 DDC/CI 切屏':
     'Both computers selected Peer DDC Proxy; at least one side must use DDC/CI',
-  '“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Auto Switch 信号切屏搭配使用':
-    'Peer DDC Proxy requires the peer to use DDC/CI and cannot be paired with Auto Switch (Signal Fallback)',
+  '“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Signal Switch 信号切屏搭配使用':
+    'Peer DDC Proxy requires the peer to use DDC/CI and cannot be paired with Signal Switch',
   '由对端代理 DDC 模式不在本机读取 DDC 输入':
     'Peer DDC Proxy mode does not read DDC input locally',
   '对端身份消息不兼容（可能是版本差异导致，如不支持新的切屏方式），请将两端更新到相同版本':
     'Incompatible peer identity message (likely a version mismatch with a newer display switching mode); please update both computers to the same version',
-  '通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式':
-    'Peer DDC proxy switch from inactive input failed: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Auto Switch (Signal Fallback)" for hybrid mode',
-  '通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」':
-    'Peer DDC proxy switch failed: check the DDC peer’s monitor connection and input settings. If switching back from an inactive input fails, disable DP Deep Sleep in the monitor OSD or use "Auto Switch (Signal Fallback)"',
-  '输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Auto Switch 信号切屏」启用混合模式':
-    'Monitor input has not switched to the target computer: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Auto Switch (Signal Fallback)" for hybrid mode',
+  '通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
+    'Peer DDC proxy switch from inactive input failed: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Signal Switch" for hybrid mode',
+  '通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」':
+    'Peer DDC proxy switch failed: check the DDC peer’s monitor connection and input settings. If switching back from an inactive input fails, disable DP Deep Sleep in the monitor OSD or use "Signal Switch"',
+  '输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
+    'Monitor input has not switched to the target computer: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Signal Switch" for hybrid mode',
   '输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试':
     'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
   '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':

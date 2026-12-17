@@ -338,7 +338,7 @@ export const enMessages: Record<string, string> = {
     'Prefer DDC when supported. Each computer can independently use DDC or Auto-Source (hybrid DDC + Signal switching is supported).',
   '如何切换共用显示器': 'How to switch the shared display',
   'DDC/CI 输入源切换（默认）': 'DDC/CI Input Switching (Default)',
-  'Auto Switch 信号切屏': 'Auto Switch (Signal Fallback)',
+  'Signal Switch 信号切屏': 'Signal Switch',
   '请先在显示器菜单开启自动选择输入源。两端需保持联网；目标输出恢复、键鼠归属确认和原输出停用成功后自动完成切换，无需手动确认。失败时会请求恢复输出。软件无法直接读取实际输入源，显示器实体按键改源后请用明确目标的按钮校正。':
     'Enable Auto-Input Select in your monitor OSD first. Both computers must stay connected; switching completes automatically once output and input handoff succeed, and rolls back on failure. Use explicit target buttons to resync after using physical monitor buttons.',
   '允许断开的本机共用显示输出': 'Local shared display output allowed to disconnect',
@@ -967,10 +967,10 @@ export const enMessages: Record<string, string> = {
     'Standard uses VCP 0x60; Compatible uses input-alt (VCP 0xF4 with extended addressing). Always verify by visual testing.',
   '该显示器固件未声明标准输入切换（VCP 0x60）':
     'Monitor firmware does not declare standard input switching (VCP 0x60)',
-  '检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。':
-    'Vendor extended VCP 0xF4 detected, but standard 0x60 is absent. If testing fails, try "Auto Switch (Signal Fallback)" above.',
-  '该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「Auto Switch 信号切屏」。':
-    'This monitor firmware may not support standard DDC switching. If testing fails, try "Auto Switch (Signal Fallback)" above.',
+  '检测到厂商扩展控制（VCP 0xF4），但未声明标准 0x60。若测试无法切换，建议改用上方的「Signal Switch 信号切屏」。':
+    'Vendor extended VCP 0xF4 detected, but standard 0x60 is absent. If testing fails, try "Signal Switch" above.',
+  '该显示器固件可能不支持标准 DDC 切源；若测试无法切换，建议改用上方的「Signal Switch 信号切屏」。':
+    'This monitor firmware may not support standard DDC switching. If testing fails, try "Signal Switch" above.',
   '显示器固件声明支持的输入源（点击快速填入）：':
     'Inputs declared by monitor firmware (click to fill):',
   '设为本机': 'Set Local',
@@ -997,14 +997,14 @@ export const enMessages: Record<string, string> = {
   '由对端代理 DDC 切屏仅支持完整共享模式':
     'Peer DDC Proxy switching is only available in Full Sharing mode',
   '支持 DDC 时优先使用 DDC。两端可独立选择 DDC、自动选源或由对端代理 DDC 切屏。':
-    'Prefer DDC when supported. Each computer can choose DDC, Auto Switch, or Peer DDC Proxy.',
+    'Prefer DDC when supported. Each computer can choose DDC, Signal Switch, or Peer DDC Proxy.',
   '由对端代理 DDC 切屏': 'Peer DDC Proxy (Delegate to Peer)',
   '已就绪，连接后由支持 DDC 的对端执行切屏':
     'Ready — the DDC-capable peer will handle switching once connected',
   '适用于本机不支持 DDC（如 HDMI、扩展坞或驱动受限）的场景。本机免配显示器，两端联网后统一委托另一台支持 DDC 的电脑执行双向切屏。':
     'Ideal when this computer cannot send DDC (e.g. HDMI, dock, or driver limits). Skip local monitor setup and delegate bidirectional DDC switching to the peer over LAN.',
-  '注意：需显示器支持从非活动输入口接收 DDC 指令；若切不回来，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Auto Switch 信号切屏」。':
-    'Note: requires a monitor that accepts DDC on an inactive input. If switching back fails, disable DP Deep Sleep in your monitor OSD or use "Auto Switch (Signal Fallback)".',
+  '注意：需显示器支持从非活动输入口接收 DDC 指令；若切不回来，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」。':
+    'Note: requires a monitor that accepts DDC on an inactive input. If switching back fails, disable DP Deep Sleep in your monitor OSD or use "Signal Switch".',
   '本机免配显示器，连接后将由支持 DDC 的对端统一执行双向切屏。':
     'No local monitor setup needed — the DDC-capable peer will handle bidirectional switching once connected.',
   '保存后即可开始共享，连接后由对端执行切屏':
@@ -1014,27 +1014,27 @@ export const enMessages: Record<string, string> = {
   '由对端代理 DDC': 'Delegated via Peer DDC',
   '对端代理': 'Peer Proxy',
   '未读取到本机显示器输入源': 'Could not read local monitor input source',
-  '可能受线缆、扩展坞或显示器固件限制。建议先改用「Auto Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。':
-    'Likely due to cable, dock, or monitor firmware limits. Switch to "Auto Switch (Signal Fallback)" first so both PCs connect reliably — if the peer supports DDC, the Dashboard will offer a one-click upgrade to Peer DDC Proxy. You can also enter values manually to test.',
+  '可能受线缆、扩展坞或显示器固件限制。建议先改用「Signal Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。':
+    'Likely due to cable, dock, or monitor firmware limits. Switch to "Signal Switch" first so both PCs connect reliably — if the peer supports DDC, the Dashboard will offer a one-click upgrade to Peer DDC Proxy. You can also enter values manually to test.',
   '可能受线缆、扩展坞或显示器固件限制。若另一台电脑支持 DDC/CI，可改用「由对端代理 DDC 切屏」，或继续手动填写测试。':
     'Likely due to cable, dock, or monitor firmware limits. If the other computer supports DDC/CI, switch to "Peer DDC Proxy", or enter values manually to test.',
-  '一键改用 Auto Switch 信号切屏': 'Switch to Auto Switch (Signal Fallback)',
+  '一键改用 Signal Switch 信号切屏': 'Switch to Signal Switch',
   '改用对端代理 DDC 切屏': 'Use Peer DDC Proxy',
   '已切换为「由对端代理 DDC 切屏」并正在重新连接':
     'Switched to Peer DDC Proxy and reconnecting',
-  '已改回「Auto Switch 信号切屏」并正在重新连接':
-    'Reverted to Auto Switch (Signal Fallback) and reconnecting',
+  '已改回「Signal Switch 信号切屏」并正在重新连接':
+    'Reverted to Signal Switch and reconnecting',
   '可升级为「由对端代理 DDC 切屏」': 'Upgrade available: Peer DDC Proxy',
   '检测到对端（{peerName}）已启用 DDC/CI 切屏。改为「由对端代理 DDC 切屏」可缩短切屏黑屏时间并避免窗口重排。':
     '{peerName} already has DDC/CI enabled. Switching to "Peer DDC Proxy" reduces black-screen delay and avoids window rearrangement.',
   '正在切换并重连…': 'Switching & reconnecting…',
   '一键切换并重连': 'Switch & Reconnect',
   '暂不切换': 'Not Now',
-  '代理 DDC 切屏未生效？可一键改回 Auto Switch':
-    'Peer DDC switch did not take effect? Revert to Auto Switch',
-  '检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Auto Switch 信号切屏」。':
-    'Detected an inactive-port failure or monitor bounce-back during Peer DDC switching. Your monitor may ignore DDC on inactive inputs — you can revert to "Auto Switch (Signal Fallback)".',
-  '改回 Auto Switch 信号切屏': 'Revert to Auto Switch',
+  '代理 DDC 切屏未生效？可一键改回 Signal Switch':
+    'Peer DDC switch did not take effect? Revert to Signal Switch',
+  '检测到代理 DDC 从非活动口切屏失败或显示器回弹到原画面，当前显示器可能不支持非活动口 DDC。你可以直接改回「Signal Switch 信号切屏」。':
+    'Detected an inactive-port failure or monitor bounce-back during Peer DDC switching. Your monitor may ignore DDC on inactive inputs — you can revert to "Signal Switch".',
+  '改回 Signal Switch 信号切屏': 'Revert to Signal Switch',
   '放弃修改': 'Discard',
   '锁屏': 'Lock',
   '切到本机': 'This PC',
@@ -1044,4 +1044,18 @@ export const enMessages: Record<string, string> = {
   '显示器配置': 'Display Settings',
   '传输记录': 'Transfer History',
   '全部清除': 'Clear All',
+  '查看说明': 'Show details',
+  '快捷键说明': 'Shortcut details',
+  '切屏方式说明': 'Display switching details',
+  '映射规则说明': 'Modifier mapping details',
+  '跨屏行为说明': 'Cross-screen behavior details',
+  '独立屏幕说明': 'Independent display details',
+  '日志说明': 'Diagnostic log details',
+  '本机独立屏幕': 'Independent Display',
+  '需先在显示器菜单开启自动选择输入源，扫描并选择本机外接输出后保存即可。':
+    'Enable Auto Input Selection in your monitor OSD first, then scan, select your external output, and save.',
+  '键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。':
+    'Use after switching input to Windows; also available on the Dashboard or tray menu.',
+  '按钮和切换快捷键始终用于切换共用屏幕画面。':
+    'Buttons and the switch shortcut always switch the shared monitor.',
 }

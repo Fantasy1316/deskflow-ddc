@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import HelpTip from './HelpTip.vue'
 import ScreenLayoutEditor from './ScreenLayoutEditor.vue'
 import { t } from '../i18n'
 import type { Config, Snapshot } from '../shared/types'
@@ -44,11 +45,11 @@ const retainedAvailable = computed(
         <p>{{ t('按电脑的相对位置设置跨屏方向，支持相同或不同操作系统。') }}</p>
       </div>
     </div>
-    <div v-if="!isHost" class="inline-info">
+    <p v-if="!isHost" class="hint">
       {{ t('布局和跨屏画面行为由键鼠提供端管理。')
       }}{{ state.connected ? t('下方显示本次连接的布局。') : t('连接后自动显示提供端的布局。')
       }}{{ t('本机独立屏幕可在停止共享后设置。') }}
-    </div>
+    </p>
     <ScreenLayoutEditor
       v-model="displayedSide"
       :disabled="locked || !isHost"
@@ -67,7 +68,21 @@ const retainedAvailable = computed(
       </select></label
     >
     <label class="field"
-      ><span>{{ t('鼠标跨屏时，共用显示器如何切换') }}</span
+      ><span
+        >{{ t('鼠标跨屏时，共用显示器如何切换')
+        }}<HelpTip v-if="displayedSide !== 'off'" :label="t('跨屏行为说明')">
+          <p v-if="displayedVideo === 'manual'">
+            {{
+              t(
+                '边缘不会切换显示器输入源。目标有独立屏幕或正在显示共用屏幕时，才允许转移键鼠；否则请使用按钮或快捷键切换画面。',
+              )
+            }}
+          </p>
+          <p v-else>
+            {{ t('当前允许边缘触发画面切换，碰到指定边缘可能切换显示器输入源。') }}
+          </p>
+          <p>{{ t('按钮和切换快捷键始终用于切换共用屏幕画面。') }}</p>
+        </HelpTip></span
       ><select
         v-model="displayedVideo"
         :disabled="locked || !isHost || state.config.displayMethod === 'signal'"
@@ -78,7 +93,15 @@ const retainedAvailable = computed(
       </select></label
     >
     <label class="field"
-      ><span>{{ t('本机独立屏幕（共用显示器显示另一台电脑时仍可见）') }}</span
+      ><span
+        >{{ t('本机独立屏幕')
+        }}<HelpTip :label="t('独立屏幕说明')">
+          <p>
+            {{
+              t('每台电脑分别选择自己的独立屏幕。只有共用显示器时请选择“没有独立屏幕”；请勿将共用显示器选作独立屏幕。')
+            }}
+          </p>
+        </HelpTip></span
       ><select v-model="retained" :disabled="locked">
         <option value="">{{ t('没有独立屏幕，仅使用共用显示器') }}</option>
         <option v-if="retained === 'internal'" value="internal">{{ t('原配置的内置屏幕') }}</option>
@@ -88,23 +111,5 @@ const retainedAvailable = computed(
         </option>
       </select></label
     >
-    <p class="hint">
-      {{
-        t('每台电脑分别选择自己的独立屏幕。只有共用显示器时请选择“没有独立屏幕”；请勿将共用显示器选作独立屏幕。')
-      }}
-    </p>
-    <div v-if="displayedSide !== 'off'" class="inline-info">
-      <template v-if="displayedVideo === 'manual'">
-        {{
-          t(
-            '边缘不会切换显示器输入源。目标有独立屏幕或正在显示共用屏幕时，才允许转移键鼠；否则请使用按钮或快捷键切换画面。',
-          )
-        }}
-      </template>
-      <template v-else>
-        {{ t('当前允许边缘触发画面切换，碰到指定边缘可能切换显示器输入源。') }}
-      </template>
-      {{ t('保存并重新开始共享后生效。按钮和切换快捷键始终用于切换共用屏幕画面。') }}
-    </div>
   </div>
 </template>
