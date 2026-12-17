@@ -1014,8 +1014,10 @@ export const enMessages: Record<string, string> = {
   '由对端代理 DDC': 'Delegated via Peer DDC',
   '对端代理': 'Peer Proxy',
   '未读取到本机显示器输入源': 'Could not read local monitor input source',
-  '未读取到本机显示器输入源，可能受线缆、扩展坞或显示器固件限制；你可以先改用其他切屏方式，也可以继续手动填写测试。':
-    'Could not read the local monitor input source (likely due to cable, dock, or monitor firmware limits). You can switch to another method below, or enter values manually to test.',
+  '可能受线缆、扩展坞或显示器固件限制。建议先改用「Auto Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。':
+    'Likely due to cable, dock, or monitor firmware limits. Switch to "Auto Switch (Signal Fallback)" first so both PCs connect reliably — if the peer supports DDC, the Dashboard will offer a one-click upgrade to Peer DDC Proxy. You can also enter values manually to test.',
+  '可能受线缆、扩展坞或显示器固件限制。若另一台电脑支持 DDC/CI，可改用「由对端代理 DDC 切屏」，或继续手动填写测试。':
+    'Likely due to cable, dock, or monitor firmware limits. If the other computer supports DDC/CI, switch to "Peer DDC Proxy", or enter values manually to test.',
   '一键改用 Auto Switch 信号切屏': 'Switch to Auto Switch (Signal Fallback)',
   '改用对端代理 DDC 切屏': 'Use Peer DDC Proxy',
   '已切换为「由对端代理 DDC 切屏」并正在重新连接':

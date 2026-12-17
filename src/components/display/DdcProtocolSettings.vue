@@ -166,7 +166,9 @@ function select(event: Event) {
         <strong>{{ t('未读取到本机显示器输入源') }}</strong>
         <p>
           {{
-            t('未读取到本机显示器输入源，可能受线缆、扩展坞或显示器固件限制；你可以先改用其他切屏方式，也可以继续手动填写测试。')
+            allowAutoSwitch
+              ? t('可能受线缆、扩展坞或显示器固件限制。建议先改用「Auto Switch 信号切屏」确保两端能连上；连上后若对端支持 DDC，工作台会自动提示一键升级为对端代理 DDC。也可继续手动填写测试。')
+              : t('可能受线缆、扩展坞或显示器固件限制。若另一台电脑支持 DDC/CI，可改用「由对端代理 DDC 切屏」，或继续手动填写测试。')
           }}
         </p>
         <div class="fallback-actions">
@@ -180,8 +182,9 @@ function select(event: Event) {
             {{ t('一键改用 Auto Switch 信号切屏') }}
           </button>
           <button
+            v-else
             type="button"
-            class="button secondary compact"
+            class="button primary compact"
             :disabled="locked"
             @click="emit('chooseMethod', 'peer-ddc')"
           >
