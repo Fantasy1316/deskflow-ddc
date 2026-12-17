@@ -89,9 +89,10 @@ watch(
   flex-wrap: wrap;
   gap: 12px 20px;
   margin: -8px 0 24px;
-  padding: 12px 16px;
+  padding: 14px 20px;
+  background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e1e5e1);
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 12px;
 }
 .display-source-picker.pending {
