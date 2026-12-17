@@ -1613,6 +1613,15 @@ kbd {
   outline-offset: 2px;
 }
 
+.switch-toggle input:disabled {
+  cursor: not-allowed;
+}
+
+.switch-toggle input:disabled + span {
+  opacity: 0.45;
+  filter: grayscale(0.45);
+}
+
 .small-field {
   max-width: 240px !important;
   margin-bottom: 0;
