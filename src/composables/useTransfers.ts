@@ -62,6 +62,25 @@ export function useTransfers() {
       busy.value = false
     }
   }
+  async function clearFinished() {
+    if (busy.value || !isTauri()) return
+    const ids = transfers.value
+      .filter((job) => ['complete', 'cancelled'].includes(job.status))
+      .map((job) => job.id)
+    if (!ids.length) return
+    busy.value = true
+    error.value = ''
+    try {
+      for (const id of ids) {
+        await invoke('file_action', { action: { type: 'remove', id } })
+      }
+      await refresh()
+    } catch (e) {
+      if (!disposed) error.value = String(e)
+    } finally {
+      busy.value = false
+    }
+  }
   onMounted(() => {
     void poll()
   })
@@ -70,5 +89,5 @@ export function useTransfers() {
     clearTimeout(timer)
     samples.clear()
   })
-  return { transfers, busy, error, warnings, speeds, network, act }
+  return { transfers, busy, error, warnings, speeds, network, act, clearFinished }
 }

@@ -16,7 +16,10 @@ const props = defineProps<{
   preview: boolean
   network?: FileTransferNetwork | null
 }>()
-defineEmits<{ action: [action: FileAction] }>()
+defineEmits<{ action: [action: FileAction]; clearFinished: [] }>()
+const finishedCount = computed(
+  () => props.transfers.filter((job) => ['complete', 'cancelled'].includes(job.status)).length,
+)
 const protectingInput = computed(
   () =>
     props.network?.sendLimitBytesPerSecond != null &&
@@ -68,6 +71,18 @@ const protectingInput = computed(
     >
       {{ warning }}
     </div>
+    <div v-if="transfers.length" class="transfer-list-head">
+      <span>{{ t('传输记录') }}</span>
+      <button
+        v-if="finishedCount > 0"
+        type="button"
+        class="text-button"
+        :disabled="busy"
+        @click="$emit('clearFinished')"
+      >
+        {{ t('全部清除') }}
+      </button>
+    </div>
     <FileTransferTask
       v-for="job in transfers"
       :key="job.id"
@@ -95,6 +110,16 @@ const protectingInput = computed(
 .transfer-error {
   color: #a15d45;
   overflow-wrap: anywhere;
+}
+.transfer-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .transfer-help {
   margin: 0 6px 16px;

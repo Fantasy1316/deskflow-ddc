@@ -1042,4 +1042,6 @@ export const enMessages: Record<string, string> = {
   '单机 DDC 切屏 · 不启动键鼠共享': 'Standalone DDC switching · no input sharing',
   '确认画面': 'Confirm Screen',
   '显示器配置': 'Display Settings',
+  '传输记录': 'Transfer History',
+  '全部清除': 'Clear All',
 }

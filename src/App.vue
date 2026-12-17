@@ -397,6 +397,7 @@ onBeforeUnmount(() => {
             :supported="state.peer?.fileTransfer ?? false"
             :preview="state.preview"
             @action="files.act"
+            @clear-finished="files.clearFinished"
           />
           <AboutPanel v-else-if="page === 'about'" />
         </main>
