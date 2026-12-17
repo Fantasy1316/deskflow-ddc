@@ -270,7 +270,7 @@ const clipboardProgress = computed(() => {
           :disabled="!ready || busy"
           @click="$emit('lockPeer')"
         >
-          <AppIcon name="lock" :size="15" /><span class="button-label">{{ t('锁屏') }}</span></button
+          <AppIcon name="lock" :size="15" /><span class="button-label">{{ t('锁定 Windows') }}</span></button
         ><button
           :class="['button', localHasPicture ? 'secondary' : 'primary', 'compact']"
           :title="t('切到 {name}', { name: localDisplayName })"

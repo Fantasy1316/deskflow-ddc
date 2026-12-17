@@ -1036,7 +1036,7 @@ export const enMessages: Record<string, string> = {
     'Detected an inactive-port failure or monitor bounce-back during Peer DDC switching. Your monitor may ignore DDC on inactive inputs — you can revert to "Signal Switch".',
   '改回 Signal Switch 信号切屏': 'Revert to Signal Switch',
   '放弃修改': 'Discard',
-  '锁屏': 'Lock',
+  '锁定 Windows': 'Lock Windows',
   '切到本机': 'This PC',
   '切到对端': 'Peer PC',
   '单机 DDC 切屏 · 不启动键鼠共享': 'Standalone DDC switching · no input sharing',
