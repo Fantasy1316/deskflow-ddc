@@ -13,13 +13,14 @@ import {
 const props = defineProps<{ job: FileTransfer; busy: boolean; speed: number; connected: boolean }>()
 defineEmits<{ action: [action: FileAction] }>()
 const active = computed(() => transferActive(props.job))
+const finished = computed(() => ['complete', 'cancelled'].includes(props.job.status))
 const progress = computed(() => transferProgress(props.job))
 function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
   return { type: 'resolveConflict', id: props.job.id, token: props.job.conflict!.token, decision }
 }
 </script>
 <template>
-  <article class="panel transfer-task">
+  <article :class="['panel', 'transfer-task', { finished }]">
     <div class="task-heading">
       <span class="section-icon"
         ><AppIcon :name="job.direction === 'send' ? 'arrow' : 'download'"
@@ -31,11 +32,29 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
           {{ t('{count} 项', { count: job.entries }) }} · {{ formatBytes(job.totalBytes) }}
         </p>
       </div>
-      <span :class="['badge', job.status === 'complete' ? 'success' : 'neutral']">{{
-        t(transferLabels[job.status])
-      }}</span>
+      <div class="task-heading-right">
+        <button
+          v-if="job.direction === 'receive' && job.status === 'complete'"
+          class="button secondary compact"
+          :disabled="busy"
+          @click="$emit('action', { type: 'open', id: job.id })"
+        >
+          <AppIcon name="folder" :size="15" />{{ t('打开接收目录') }}
+        </button>
+        <button
+          v-if="finished"
+          class="text-button"
+          :disabled="busy"
+          @click="$emit('action', { type: 'remove', id: job.id })"
+        >
+          {{ t('移除记录') }}
+        </button>
+        <span :class="['badge', job.status === 'complete' ? 'success' : 'neutral']">{{
+          t(transferLabels[job.status])
+        }}</span>
+      </div>
     </div>
-    <template v-if="!['pending', 'cancelled'].includes(job.status)">
+    <template v-if="!['pending', 'complete', 'cancelled'].includes(job.status)">
       <progress :value="progress" max="100" :aria-label="t('文件传输进度')"></progress>
       <div class="task-progress">
         <span>{{
@@ -98,7 +117,7 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         </button>
       </div>
     </div>
-    <div class="task-actions">
+    <div v-if="!finished" class="task-actions">
       <button
         v-if="job.direction === 'receive' && ['pending', 'paused'].includes(job.status)"
         class="button primary compact"
@@ -124,38 +143,45 @@ function conflictAction(decision: 'replace' | 'keepBoth' | 'stop'): FileAction {
         {{ t('暂停') }}
       </button>
       <button
-        v-if="job.direction === 'receive' && job.status === 'complete'"
-        class="button secondary compact"
-        :disabled="busy"
-        @click="$emit('action', { type: 'open', id: job.id })"
-      >
-        <AppIcon name="folder" :size="15" />{{ t('打开接收目录') }}
-      </button>
-      <button
-        v-if="!['complete', 'cancelled'].includes(job.status)"
         class="text-button"
         :disabled="busy"
         @click="$emit('action', { type: 'cancel', id: job.id })"
       >
         {{ job.direction === 'receive' && job.status === 'pending' ? t('拒绝接收') : t('取消任务') }}
       </button>
-      <button
-        v-if="['complete', 'cancelled'].includes(job.status)"
-        class="text-button"
-        :disabled="busy"
-        @click="$emit('action', { type: 'remove', id: job.id })"
-      >
-        {{ t('移除记录') }}
-      </button>
     </div>
   </article>
 </template>
 <style scoped>
+.transfer-task.finished {
+  padding: 14px 18px;
+  margin-bottom: 10px;
+}
+.transfer-task.finished .task-heading {
+  align-items: center;
+  margin-bottom: 0;
+}
+.transfer-task.finished .task-title h2 {
+  font-size: 14px;
+}
+.transfer-task.finished .task-title p {
+  margin-top: 2px;
+}
+.transfer-task.finished .file-path {
+  margin-top: 8px;
+  padding-left: 48px;
+}
 .task-heading {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   margin-bottom: 18px;
+}
+.task-heading-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
 }
 .task-title {
   flex: 1;

@@ -45,7 +45,8 @@ it('shows an incoming offer without starting reception before confirmation', asy
 it('offers opening the result only after completion and disables the single drop area offline', async () => {
   const html = await panel([{ ...job, status: 'complete', destination: '/received' }], false)
   expect(html).toContain('打开接收目录')
-  expect(html).toContain('100%')
+  expect(html).toContain('已完成')
+  expect(html).not.toContain('<progress')
   expect(html).not.toContain('接收并保存')
   const buttons = html.match(/<button[^>]*disabled[^>]*>/g) ?? []
   expect(buttons).toHaveLength(1)
