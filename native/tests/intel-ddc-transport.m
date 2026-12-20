@@ -6,7 +6,8 @@
 #include <assert.h>
 
 static unsigned opens, closes, releases, requests;
-static bool corruptReply, rejectRequest;
+static bool corruptReply, rejectRequest, twoStepOnly;
+static uint8_t twoStepFeature;
 static IOI2CRequest lastRequest;
 static uint8_t lastPacket[7];
 static IOReturn fakeCount(io_service_t port, IOItemCount *count) { assert(port == 10); *count = 2; return 0; }
@@ -28,18 +29,26 @@ static IOReturn fakeSend(IOI2CConnectRef connection, IOOptionBits options, IOI2C
     (void)connection; (void)options;
     requests++;
     lastRequest = *request;
-    memcpy(lastPacket, (void *)request->sendBuffer, request->sendBytes);
+    if (request->sendBytes) memcpy(lastPacket, (void *)request->sendBuffer, request->sendBytes);
     if (rejectRequest) { request->result = kIOReturnNotPermitted; return 0; }
     request->result = 0;
     if (request->replyBytes) {
         uint8_t *reply = (uint8_t *)request->replyBuffer;
-        memcpy(reply, (uint8_t[]){0x6e, 0x88, 0x02, 0, lastPacket[3], 0, 0x01, 0xff, 0, 0xd0, 0}, 11);
+        uint8_t feature = request->sendBytes ? lastPacket[3] : twoStepFeature;
+        if (twoStepOnly && request->sendTransactionType != kIOI2CNoTransactionType) {
+            memset(reply, 0, 11);
+            request->replyBytes = 11;
+            return 0;
+        }
+        memcpy(reply, (uint8_t[]){0x6e, 0x88, 0x02, 0, feature, 0, 0x01, 0xff, 0, 0xd0, 0}, 11);
         reply[10] = 0x50;
         for (size_t i = 0; i < 10; ++i) reply[10] ^= reply[i];
         // Require the transport to reject a malformed reply and try the next
         // supported reply transaction type, without changing input protocol.
         if (corruptReply || request->replyTransactionType == kIOI2CDDCciReplyTransactionType) reply[10] ^= 1;
         request->replyBytes = 11;
+    } else if (request->sendBytes >= 4) {
+        twoStepFeature = lastPacket[3];
     }
     return 0;
 }
@@ -78,7 +87,14 @@ int main(void) {
         current = -1;
         assert(!controlInput(10, protocol, false, 0, &current, &detail));
         assert(current == -1 && detail.length && closes == 4);
-        assert(releases == opens && opens == 8);
-        puts("Intel DDC simulated IOKit: protocol, corrupt replies, request errors and bus cleanup passed");
+        corruptReply = false;
+        twoStepOnly = true;
+        before = requests;
+        current = -1;
+        assert(controlInput(10, protocol, false, 0, &current, &detail));
+        // Combined DDCciReply + combined Simple both return zeros; then two-step write + read succeeds.
+        assert(current == 208 && requests == before + 4 && lastRequest.sendTransactionType == kIOI2CNoTransactionType && closes == 5);
+        assert(releases == opens && opens == 10);
+        puts("Intel DDC simulated IOKit: protocol, corrupt replies, two-step fallback, request errors and bus cleanup passed");
     }
 }
