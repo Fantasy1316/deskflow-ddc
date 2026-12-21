@@ -41,25 +41,33 @@ pub async fn start(launch: Launch, events: mpsc::Sender<Event>) -> Result<Engine
         Reply::Error { message } => anyhow::bail!(message),
         _ => anyhow::bail!("后台服务返回无效启动确认"),
     };
-    let child = Handle::new(unsafe {
+    let mut child = Handle::new(unsafe {
         OpenProcess(
             SYNCHRONIZE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION,
             0,
             pid,
         )
     })?;
-    let (ipc_stop, mut ipc_task) = Engine::observe_service_ipc(pid, events.clone());
+    let (mut ipc_stop, mut ipc_task) = Engine::observe_service_ipc(pid, events.clone());
     let (stop, mut rx) = mpsc::channel::<oneshot::Sender<Result<()>>>(1);
     let task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         let mut last = tokio::time::Instant::now();
+        let mut child_exited_since: Option<tokio::time::Instant> = None;
         let mut stopping = None;
         let mut stop_deadline = None;
         let reason = loop {
             tokio::select! {
                 _ = interval.tick() => {
                     if child.wait(0) {
-                        break "服务引擎已退出".to_owned();
+                        // Allow brief grace for the service to respawn deskflow-core
+                        // into a new Windows console session (e.g. RDP connect/disconnect).
+                        let since = child_exited_since.get_or_insert_with(tokio::time::Instant::now);
+                        if since.elapsed() > Duration::from_secs(3) {
+                            break "服务引擎已退出".to_owned();
+                        }
+                    } else {
+                        child_exited_since = None;
                     }
                     if last.elapsed() > Duration::from_secs(5)
                         || stop_deadline.is_some_and(|t| tokio::time::Instant::now() > t)
@@ -85,6 +93,29 @@ pub async fn start(launch: Launch, events: mpsc::Sender<Event>) -> Result<Engine
                 line = pipe.next() => {
                     let Some(Ok(line)) = line else { break "服务连接已断开".into(); };
                     match serde_json::from_str::<Reply>(&line) {
+                        Ok(Reply::Started { pid: next_pid }) => {
+                            // Service respawned deskflow-core in a new console session
+                            // (e.g. after RDP connect/disconnect or console unlock).
+                            last = tokio::time::Instant::now();
+                            child_exited_since = None;
+                            ipc_task.abort();
+                            match Handle::new(unsafe {
+                                OpenProcess(
+                                    SYNCHRONIZE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION,
+                                    0,
+                                    next_pid,
+                                )
+                            }) {
+                                Ok(next_child) => {
+                                    child = next_child;
+                                    let (next_stop, next_task) =
+                                        Engine::observe_service_ipc(next_pid, events.clone());
+                                    ipc_stop = next_stop;
+                                    ipc_task = next_task;
+                                }
+                                Err(err) => break format!("无法跟踪重建后的服务引擎：{err}"),
+                            }
+                        }
                         Ok(Reply::Pong) => last = tokio::time::Instant::now(),
                         Ok(Reply::Stopped) => break "stopped".into(),
                         Ok(Reply::Output { line }) => { let _ = events.try_send(Event::Output(line)); },

@@ -135,7 +135,44 @@ unsafe extern "system" fn service_main(_: u32, _: *mut *mut u16) {
         .and_then(|rt| rt.block_on(serve()));
     report(SERVICE_STOPPED, if result.is_ok() { 0 } else { 1 });
 }
-fn authorize(pipe: &NamedPipeServer, owner: &str) -> Result<(Handle, u32)> {
+fn console_session_has_no_user(session: u32) -> bool {
+    unsafe {
+        let mut buffer: *mut u16 = null_mut();
+        let mut bytes: u32 = 0;
+        if WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            session,
+            WTSUserName,
+            &mut buffer,
+            &mut bytes,
+        ) == 0
+        {
+            return false;
+        }
+        let empty = buffer.is_null() || bytes < 2 || *buffer == 0;
+        if !buffer.is_null() {
+            WTSFreeMemory(buffer.cast());
+        }
+        empty
+    }
+}
+
+/// Returns the physical console session ID that this owner's app is allowed to
+/// drive. Allows either the app's own session or an unauthenticated physical
+/// lock/logon screen (e.g., created when RDP detaches the owner's session).
+fn console_target_session(app_session: u32) -> Option<u32> {
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    if console == 0 || console == u32::MAX {
+        return None;
+    }
+    if console == app_session || console_session_has_no_user(console) {
+        Some(console)
+    } else {
+        None
+    }
+}
+
+fn authorize(pipe: &NamedPipeServer, owner: &str) -> Result<(Handle, u32, u32)> {
     unsafe {
         let mut pid = 0;
         check(GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut pid))?;
@@ -145,13 +182,12 @@ fn authorize(pipe: &NamedPipeServer, owner: &str) -> Result<(Handle, u32)> {
             pid,
         ))?;
         ensure!(sid(p.0)? == owner, "后台服务拒绝其他账户");
-        let mut session = 0;
-        check(ProcessIdToSessionId(pid, &mut session))?;
-        ensure!(
-            session != 0 && session == WTSGetActiveConsoleSessionId(),
-            "后台服务只接受当前控制台用户会话"
-        );
-        Ok((p, session))
+        let mut app_session = 0;
+        check(ProcessIdToSessionId(pid, &mut app_session))?;
+        ensure!(app_session != 0, "后台服务只接受用户会话");
+        let target_session =
+            console_target_session(app_session).context("后台服务只接受当前控制台用户会话")?;
+        Ok((p, app_session, target_session))
     }
 }
 async fn reply(pipe: &mut Framed<NamedPipeServer, LinesCodec>, value: Reply) -> Result<()> {
@@ -199,9 +235,11 @@ async fn serve() -> Result<()> {
     let mut tick = tokio::time::interval(Duration::from_millis(200));
     while !STOP.load(Ordering::Acquire) {
         tokio::select! { _ = tick.tick() => continue, result = pipe.connect() => result? }
-        if let Ok((process, session)) = authorize(&pipe, owner) {
+        if let Ok((process, app_session, target_session)) = authorize(&pipe, owner) {
             let mut framed = Framed::new(pipe, LinesCodec::new_with_max_length(MAX_MESSAGE));
-            if let Err(error) = session_loop(&mut framed, process, session).await {
+            if let Err(error) =
+                session_loop(&mut framed, process, app_session, target_session).await
+            {
                 let _ = reply(
                     &mut framed,
                     Reply::Error {
@@ -225,8 +263,11 @@ async fn serve() -> Result<()> {
 async fn session_loop(
     pipe: &mut Framed<NamedPipeServer, LinesCodec>,
     owner: Handle,
-    session: u32,
+    app_session: u32,
+    initial_target_session: u32,
 ) -> Result<()> {
+    const CONSOLE_TRANSITION_GRACE: Duration = Duration::from_secs(5);
+
     let first = tokio::time::timeout(Duration::from_secs(5), pipe.next())
         .await?
         .context("服务连接已关闭")??;
@@ -234,10 +275,11 @@ async fn session_loop(
         anyhow::bail!("首条请求必须启动接收引擎");
     };
     launch.validate()?;
+    let mut active_session = console_target_session(app_session).unwrap_or(initial_target_session);
     ensure!(
         !owner.wait(0)
             && !STOP.load(Ordering::Acquire)
-            && session == unsafe { WTSGetActiveConsoleSessionId() },
+            && console_target_session(app_session) == Some(active_session),
         "应用或控制台会话已结束，未启动引擎"
     );
     // Refuse existing engines; never attach to/kill a foreign instance.
@@ -248,21 +290,64 @@ async fn session_loop(
         .join(format!("session-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&root)?;
     let result = async {
-        let (mut process, mut logs) = Process::start(&launch, &root, session)?;
+        let (mut process, mut logs) = Process::start(&launch, &root, active_session)?;
         reply(pipe, Reply::Started { pid: process.pid }).await?;
         let mut last = tokio::time::Instant::now();
+        let mut console_missing_since: Option<tokio::time::Instant> = None;
         let mut interval = tokio::time::interval(Duration::from_millis(250));
         let result = loop {
             tokio::select! {
                 _ = interval.tick() => {
-                    if session != unsafe { WTSGetActiveConsoleSessionId() }
-                        || STOP.load(Ordering::Acquire)
+                    if STOP.load(Ordering::Acquire)
                         || last.elapsed() > Duration::from_secs(LEASE_SECONDS)
                         || owner.wait(0)
                     {
                         break Ok(());
                     }
+                    match console_target_session(app_session) {
+                        Some(desired) if desired != active_session => {
+                            // Follow RDP / lock-screen / console unlock transitions by
+                            // respawning deskflow-core in the new active console session.
+                            let _ = process.stop();
+                            match Process::start(&launch, &root, desired) {
+                                Ok((next_process, next_logs)) => {
+                                    console_missing_since = None;
+                                    active_session = desired;
+                                    process = next_process;
+                                    logs = next_logs;
+                                    reply(pipe, Reply::Started { pid: process.pid }).await?;
+                                    continue;
+                                }
+                                Err(_) => {
+                                    // winlogon.exe in the newly created console session may
+                                    // still be starting; retry on the next tick within grace.
+                                    let since = console_missing_since
+                                        .get_or_insert_with(tokio::time::Instant::now);
+                                    if since.elapsed() > CONSOLE_TRANSITION_GRACE {
+                                        break Err(anyhow::anyhow!("控制台会话切换后无法重启服务引擎"));
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
+                        Some(_) => {
+                            console_missing_since = None;
+                        }
+                        None => {
+                            let since = console_missing_since
+                                .get_or_insert_with(tokio::time::Instant::now);
+                            if since.elapsed() > CONSOLE_TRANSITION_GRACE {
+                                break Ok(());
+                            }
+                            continue;
+                        }
+                    }
                     if process.child.wait(0) {
+                        if let Some(desired) = console_target_session(app_session) {
+                            if desired != active_session {
+                                continue;
+                            }
+                        }
                         break Err(anyhow::anyhow!("服务引擎已退出"));
                     }
                 }
@@ -309,7 +394,10 @@ impl Process {
         root: &std::path::Path,
         session: u32,
     ) -> Result<(Self, tokio::sync::mpsc::Receiver<String>)> {
-        std::fs::create_dir(root.join("tls"))?;
+        let tls_dir = root.join("tls");
+        if !tls_dir.exists() {
+            std::fs::create_dir(&tls_dir)?;
+        }
         crate::store::atomic_write(
             &root.join("tls/identity.pem"),
             launch.certificate.as_bytes(),

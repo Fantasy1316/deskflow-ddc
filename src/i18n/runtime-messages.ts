@@ -69,6 +69,10 @@ const exactRuntimeMessages: Record<string, string> = {
     'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
   '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':
     'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port); current display source has been reconciled',
+  '控制台会话切换后无法重启服务引擎':
+    'Failed to restart service engine after Windows console session switch',
+  '后台服务只接受用户会话':
+    'Background service only accepts interactive user sessions',
 }
 
 const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
