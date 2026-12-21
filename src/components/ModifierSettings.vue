@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import HelpTip from './HelpTip.vue'
+import AppSelect from './AppSelect.vue'
 import { t } from '../i18n'
 import type { ModifierMapping } from '../shared/types'
 
@@ -18,6 +19,10 @@ const displayedMapping = computed({
     if (props.isHost) mapping.value = value
   },
 })
+const mappingOptions = computed(() => [
+  { value: 'original', label: t('保持原始按键（默认）') },
+  { value: 'common', label: t('统一常用快捷键（Command ↔ Ctrl）') },
+])
 </script>
 
 <template>
@@ -54,12 +59,15 @@ const displayedMapping = computed({
       {{ t('此设置由键鼠提供端管理。')
       }}{{ connected ? t('下方显示提供端的设置。') : t('连接后自动显示提供端的设置。') }}
     </p>
-    <label class="field">
+    <div class="field">
       <span>{{ t('修饰键映射模式') }}</span>
-      <select v-model="displayedMapping" :disabled="locked || !isHost">
-        <option value="original">{{ t('保持原始按键（默认）') }}</option>
-        <option value="common">{{ t('统一常用快捷键（Command ↔ Ctrl）') }}</option>
-      </select>
-    </label>
+      <AppSelect
+        :model-value="displayedMapping"
+        width="100%"
+        :disabled="locked || !isHost"
+        :options="mappingOptions"
+        @update:model-value="displayedMapping = $event as ModifierMapping"
+      />
+    </div>
   </div>
 </template>

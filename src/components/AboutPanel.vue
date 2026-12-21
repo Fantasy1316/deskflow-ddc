@@ -32,7 +32,6 @@ async function open(event: MouseEvent, link: ProjectLink) {
     <div class="page-heading">
       <div>
         <h1 id="about-title">{{ t('关于我们') }}</h1>
-        <p>{{ t('让两台电脑，共享一个顺手的工作空间。') }}</p>
       </div>
     </div>
 

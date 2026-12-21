@@ -125,6 +125,13 @@ const rttTone = computed(() => {
   if (ms <= 50) return 'warn'
   return 'slow'
 })
+const methodBadge = computed(() =>
+  props.state.config.displayMethod === 'peer-ddc'
+    ? t('对端代理 DDC')
+    : props.state.config.displayMethod === 'signal'
+      ? 'Signal Switch'
+      : 'DDC/CI',
+)
 const clipboardProgress = computed(() => {
   const sync = props.state.clipboardSync
   if (!sync || sync.kind !== 'syncing') return 0
@@ -151,13 +158,33 @@ const clipboardProgress = computed(() => {
     <div class="workspace-visual">
       <button
         type="button"
-        :class="['computer-node', { active: localHasInput || localHasPicture, clickable: !disabled }]"
+        :class="[
+          'computer-node',
+          {
+            active: localHasInput || localHasPicture,
+            'has-picture': localHasPicture,
+            clickable: !disabled,
+          },
+        ]"
         :disabled="disabled"
         :title="disabled ? state.config.deviceName : t('点击切换到 {name}', { name: localDisplayName })"
         @click="$emit('switch', 'local')"
       >
+        <div class="node-head">
+          <span class="input-badge">{{
+            t('输入源 {value}', {
+              value:
+                state.config.displayMethod === 'peer-ddc'
+                  ? t('对端代理')
+                  : state.config.displayMethod === 'signal'
+                    ? t('自动选源')
+                    : (state.config.localInput ?? t('待配置')),
+            })
+          }}</span>
+          <span class="node-live-dot" :class="{ 'is-ok': ready }"></span>
+        </div>
         <div :class="['computer-icon', 'local', { focused: localHasInput }]">
-          <AppIcon name="laptop" :size="34" /><span class="node-dot" :class="{ on: ready }"></span>
+          <AppIcon name="laptop" :size="28" />
         </div>
         <strong :title="state.config.deviceName">{{ localDisplayName }}</strong
         ><small
@@ -171,45 +198,64 @@ const clipboardProgress = computed(() => {
           }}</small
         >
         <div class="node-badges">
-          <span v-if="localHasInput" class="state-chip input">{{ t('键鼠') }}</span>
           <span v-if="localHasPicture" class="state-chip picture">{{ t('画面') }}</span>
-          <span class="input-badge">{{
-            t('输入源 {value}', {
-              value:
-                state.config.displayMethod === 'peer-ddc'
-                  ? t('对端代理')
-                  : state.config.displayMethod === 'signal'
-                    ? t('自动选源')
-                    : (state.config.localInput ?? t('待配置')),
-            })
+          <span v-if="localHasInput" class="state-chip input">{{ t('键鼠') }}</span>
+          <span v-if="!displayOnly && !localHasInput && !localHasPicture" class="state-chip idle">{{
+            t('待命')
           }}</span>
         </div>
       </button>
-      <div class="connection-line" aria-hidden="true">
-        <span></span><AppIcon name="switch" :size="18" /><span></span>
+
+      <div
+        :class="['connection-line', 'from-local', { 'signal-active': localHasPicture }]"
+        aria-hidden="true"
+      >
+        <span class="trace-rail"></span>
+        <span class="trace-node">
+          <AppIcon v-if="!localHasPicture" name="switch" :size="13" />
+          <i v-else class="trace-arrow"></i>
+        </span>
+        <span class="trace-rail"></span>
       </div>
-      <div class="shared-display">
+
+      <div :class="['shared-display', { switching: state.switching }]">
         <div class="display-bezel">
           <div class="display-surface">
-            <span class="surface-orbit orbit-one" aria-hidden="true"></span
-            ><span class="surface-orbit orbit-two" aria-hidden="true"></span
-            ><span class="surface-orbit orbit-three" aria-hidden="true"></span>
+            <div class="surface-sheen" aria-hidden="true"></div>
             <div class="surface-label">
-              <AppIcon name="monitor" :size="26" /><strong>{{ monitorName }}</strong
-              ><small :title="picture">{{ picture }}</small>
+              <span class="surface-mode-chip">{{ methodBadge }}</span>
+              <strong :title="monitorName">{{ monitorName }}</strong>
+              <small :title="picture"><i class="source-dot"></i><span>{{ picture }}</span></small>
             </div>
           </div>
-          <i></i>
+          <i class="bezel-led" :class="{ switching: state.switching, ready }"></i>
         </div>
         <div class="display-stand"></div>
         <div class="display-foot"></div>
       </div>
-      <div class="connection-line" aria-hidden="true">
-        <span></span><AppIcon name="switch" :size="18" /><span></span>
+
+      <div
+        :class="['connection-line', 'from-peer', { 'signal-active': peerHasPicture }]"
+        aria-hidden="true"
+      >
+        <span class="trace-rail"></span>
+        <span class="trace-node">
+          <AppIcon v-if="!peerHasPicture" name="switch" :size="13" />
+          <i v-else class="trace-arrow"></i>
+        </span>
+        <span class="trace-rail"></span>
       </div>
+
       <button
         type="button"
-        :class="['computer-node', { active: peerHasInput || peerHasPicture, clickable: !disabled }]"
+        :class="[
+          'computer-node',
+          {
+            active: peerHasInput || peerHasPicture,
+            'has-picture': peerHasPicture,
+            clickable: !disabled,
+          },
+        ]"
         :disabled="disabled"
         :title="
           disabled
@@ -220,11 +266,21 @@ const clipboardProgress = computed(() => {
         "
         @click="$emit('switch', 'peer')"
       >
+        <div class="node-head">
+          <span class="input-badge">{{
+            t('输入源 {value}', {
+              value:
+                state.config.displayMethod === 'peer-ddc'
+                  ? t('对端代理')
+                  : state.config.displayMethod === 'signal'
+                    ? t('自动选源')
+                    : (state.config.peerInput ?? t('待配置')),
+            })
+          }}</span>
+          <span class="node-live-dot" :class="{ 'is-ok': state.connected }"></span>
+        </div>
         <div :class="['computer-icon', { focused: peerHasInput }]">
-          <AppIcon name="laptop" :size="34" /><span
-            class="node-dot"
-            :class="{ on: state.connected }"
-          ></span>
+          <AppIcon name="laptop" :size="28" />
         </div>
         <strong :title="displayOnly ? t('另一输入设备') : state.peer?.name || t('另一台电脑')">{{
           peerDisplayName
@@ -237,17 +293,10 @@ const clipboardProgress = computed(() => {
           ></small
         >
         <div class="node-badges">
-          <span v-if="peerHasInput" class="state-chip input">{{ t('键鼠') }}</span>
           <span v-if="peerHasPicture" class="state-chip picture">{{ t('画面') }}</span>
-          <span class="input-badge">{{
-            t('输入源 {value}', {
-              value:
-                state.config.displayMethod === 'peer-ddc'
-                  ? t('对端代理')
-                  : state.config.displayMethod === 'signal'
-                    ? t('自动选源')
-                    : (state.config.peerInput ?? t('待配置')),
-            })
+          <span v-if="peerHasInput" class="state-chip input">{{ t('键鼠') }}</span>
+          <span v-if="!displayOnly && !peerHasInput && !peerHasPicture" class="state-chip idle">{{
+            t('待命')
           }}</span>
         </div>
       </button>
@@ -346,9 +395,9 @@ const clipboardProgress = computed(() => {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.04);
+  box-shadow: none;
   overflow: hidden;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 .workspace-caption {
   display: flex;
@@ -361,7 +410,7 @@ const clipboardProgress = computed(() => {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
   letter-spacing: 0;
@@ -422,49 +471,72 @@ const clipboardProgress = computed(() => {
 }
 .workspace-visual {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  gap: 16px;
-  padding: 12px 24px 24px;
-  min-height: 236px;
+  gap: 0;
+  padding: 22px 24px 26px;
+  min-height: 220px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-subtle);
 }
 .computer-node {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-direction: column;
-  width: 152px;
-  max-width: 152px;
+  width: 204px;
+  max-width: 204px;
   min-width: 0;
   flex-shrink: 0;
-  padding: 12px 8px;
-  border: 1px solid transparent;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: transparent;
+  background: var(--surface);
+  box-shadow: none;
   transition:
     background-color var(--t-fast) var(--ease-out),
-    border-color var(--t-fast) var(--ease-out),
-    transform var(--t-fast) var(--ease-out);
+    border-color var(--t-fast) var(--ease-out);
 }
 .computer-node:disabled {
   opacity: 1;
   cursor: default;
 }
 .computer-node.clickable:hover {
-  background: var(--surface-subtle);
-  border-color: var(--line);
-}
-.computer-node.clickable:active {
-  transform: scale(0.98);
+  border-color: var(--line-strong);
+  background: var(--surface);
 }
 .computer-node.active {
-  background: var(--soft);
-  border-color: var(--soft-border);
+  border-color: var(--ink);
+  box-shadow: none;
+}
+.computer-node.has-picture {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+.node-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.node-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  flex-shrink: 0;
+}
+.node-live-dot.is-ok {
+  background: var(--ok);
+  box-shadow: none;
 }
 .computer-icon {
-  width: 64px;
-  height: 64px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--surface-subtle);
   display: flex;
   align-items: center;
@@ -476,27 +548,17 @@ const clipboardProgress = computed(() => {
     background-color var(--t-fast) var(--ease-out);
 }
 .computer-icon.local {
-  background: var(--soft);
-  border-color: var(--soft-border);
-  color: var(--green);
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  color: var(--ink);
 }
 .computer-icon.focused {
-  border-color: var(--green);
-  box-shadow: 0 0 0 2px rgba(56, 94, 76, 0.16);
-}
-.node-dot {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--surface);
-  background: #bcc6be;
-  border-radius: 50%;
+  border-color: var(--ink);
+  box-shadow: none;
 }
 .computer-node strong {
-  margin-top: 12px;
-  font-size: 13px;
+  margin-top: 10px;
+  font-size: var(--text-base);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -505,8 +567,8 @@ const clipboardProgress = computed(() => {
   color: var(--ink);
 }
 .computer-node small {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: 3px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .node-badges {
@@ -515,13 +577,14 @@ const clipboardProgress = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 10px;
+  min-height: 24px;
 }
 .state-chip {
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 5px;
-  padding: 2px 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 2px 9px;
 }
 .state-chip.input {
   background: var(--soft);
@@ -529,88 +592,134 @@ const clipboardProgress = computed(() => {
   border: 1px solid var(--soft-border);
 }
 .state-chip.picture {
-  background: #edf3e8;
-  color: #48633d;
-  border: 1px solid #d2e0c6;
+  background: var(--green);
+  color: #ffffff;
+  border: 1px solid var(--green);
+}
+.state-chip.idle {
+  background: var(--surface-subtle);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+:root[data-theme='dark'] .state-chip.picture {
+  color: #111113;
 }
 .input-badge {
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ink-secondary);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
   border-radius: 6px;
-  padding: 2px 8px;
+  padding: 2px 7px;
+  max-width: 156px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .connection-line {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #a9b7ae;
+  align-self: center;
+  color: var(--muted);
   flex: 1;
-  max-width: 84px;
-  min-width: 20px;
-  margin-top: -40px;
+  max-width: 72px;
+  min-width: 32px;
+  margin-top: -16px;
+  position: relative;
 }
-.connection-line span {
+.trace-rail {
   flex: 1;
-  border-bottom: 1px dashed var(--line-strong);
+  height: 0;
+  border-bottom: 1.5px dashed var(--line-strong);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.trace-node {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+  box-shadow: none;
+}
+.connection-line.signal-active .trace-rail {
+  height: 1.5px;
+  border-bottom: none;
+  background: var(--ink);
+}
+.connection-line.from-peer.signal-active .trace-rail {
+  background: var(--ink);
+}
+.connection-line.signal-active .trace-node {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: none;
+}
+.trace-arrow {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-top: 1.75px solid currentColor;
+  border-right: 1.75px solid currentColor;
+  transform: translateX(-1px) rotate(45deg);
+}
+.connection-line.from-peer .trace-arrow {
+  transform: translateX(1px) rotate(-135deg);
 }
 .shared-display {
-  width: 272px;
-  min-width: 224px;
+  width: 280px;
+  min-width: 236px;
+  align-self: center;
   display: flex;
   align-items: center;
   flex-direction: column;
   position: relative;
 }
 .display-bezel {
-  background: #2f3e38;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
   border-radius: 10px;
-  padding: 6px 6px 12px;
+  padding: 4px 4px 12px;
   width: 100%;
-  box-shadow: 0 6px 16px rgba(24, 38, 32, 0.08);
+  box-shadow: none;
   position: relative;
 }
-.display-bezel > i {
+.bezel-led {
   position: absolute;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: #8aa395;
-  bottom: 4px;
+  background: var(--line-strong);
+  bottom: 3.5px;
   left: 50%;
   transform: translateX(-50%);
 }
+.bezel-led.ready {
+  background: var(--ok);
+  box-shadow: none;
+}
+.bezel-led.switching {
+  background: var(--warn);
+  box-shadow: none;
+}
 .display-surface {
-  height: 156px;
-  background: #ebf1e4;
+  height: 142px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
   overflow: hidden;
   position: relative;
-  border-radius: 4px;
+  border-radius: 6px;
+  box-shadow: none;
 }
-.surface-orbit {
-  position: absolute;
-  display: block;
-  border: 1px solid #d5e1c9;
-  border-radius: 50%;
-  width: 260px;
-  height: 260px;
-  left: 64px;
-  top: -76px;
-}
-.orbit-two {
-  width: 200px;
-  height: 200px;
-  left: 92px;
-  top: -46px;
-}
-.orbit-three {
-  width: 144px;
-  height: 144px;
-  left: 120px;
-  top: -18px;
-  background: rgba(214, 228, 200, 0.35);
+.surface-sheen {
+  display: none;
 }
 .surface-label {
   position: relative;
@@ -620,35 +729,73 @@ const clipboardProgress = computed(() => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 16px;
-  color: #365042;
+  padding: 12px 14px;
+  color: var(--ink);
   gap: 8px;
 }
+.surface-mode-chip {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-secondary);
+  background: rgba(16, 30, 24, 0.045);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 7px;
+}
+:root[data-theme='dark'] .surface-mode-chip {
+  background: rgba(255, 255, 255, 0.06);
+}
 .surface-label strong {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   text-align: center;
-  overflow-wrap: anywhere;
+  color: var(--ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .surface-label small {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
   letter-spacing: 0;
-  color: #53695b;
-  text-align: center;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
+  color: var(--green);
+  background: var(--soft);
+  border: 1px solid var(--soft-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  max-width: 100%;
+  line-height: 1.4;
+}
+.surface-label small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
 }
 .display-stand {
-  height: 20px;
-  width: 32px;
-  background: linear-gradient(#5c6c63, #738379);
-  clip-path: polygon(15% 0, 85% 0, 100% 100%, 0 100%);
+  height: 16px;
+  width: 28px;
+  background: var(--line-strong);
+  clip-path: polygon(16% 0, 84% 0, 100% 100%, 0 100%);
 }
 .display-foot {
   height: 4px;
-  width: 88px;
-  border-radius: 4px 4px 2px 2px;
-  background: #6f7f75;
+  width: 84px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  box-shadow: none;
 }
 .display-caption {
   margin-top: 12px;
@@ -672,7 +819,7 @@ const clipboardProgress = computed(() => {
   align-items: center;
   gap: 8px;
   color: var(--ink-secondary);
-  font-size: 13px;
+  font-size: var(--text-sm);
   min-width: 0;
   flex: 1;
 }
@@ -765,7 +912,7 @@ const clipboardProgress = computed(() => {
   gap: 12px;
   padding: 12px 24px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   line-height: 1.6;
   flex-wrap: wrap;
@@ -777,7 +924,7 @@ const clipboardProgress = computed(() => {
   flex-wrap: wrap;
 }
 .workspace-note .text-button {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 @media (min-width: 1350px) {
   .workspace-visual {

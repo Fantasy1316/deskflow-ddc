@@ -32,7 +32,6 @@ const time = (value: string) =>
             <p>{{ t('包含设备名和局域网地址；不收集键鼠操作或剪贴板内容，配对码与私钥会过滤。') }}</p>
           </HelpTip>
         </h1>
-        <p>{{ t('出现错误后，导出两台电脑的诊断日志即可协助排查。') }}</p>
       </div>
       <div class="activity-toolbar">
         <button

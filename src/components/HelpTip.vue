@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, useTemplateRef } from 'vue'
+import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { t } from '../i18n'
 
 withDefaults(
@@ -13,12 +13,18 @@ withDefaults(
   },
 )
 
-const tip = useTemplateRef<HTMLDetailsElement>('tip')
+const open = ref(false)
+const tip = useTemplateRef<HTMLSpanElement>('tip')
+function toggle() {
+  open.value = !open.value
+}
 function close() {
-  if (tip.value) tip.value.open = false
+  open.value = false
 }
 function closeOutside(event: Event) {
-  if (event.target instanceof Node && !tip.value?.contains(event.target)) close()
+  if (open.value && event.target instanceof Node && !tip.value?.contains(event.target)) {
+    open.value = false
+  }
 }
 onMounted(() => {
   document.addEventListener('pointerdown', closeOutside, true)
@@ -33,19 +39,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <details ref="tip" :class="['help-tip', align]" @keydown.esc.stop="close">
-    <summary
+  <span ref="tip" :class="['help-tip', align, { open }]" @keydown.esc.stop="close">
+    <button
+      type="button"
       class="help-tip-trigger"
+      :aria-expanded="open"
       :aria-label="label || t('查看说明')"
       :title="label || t('查看说明')"
-      @click.stop
+      @click.stop="toggle"
     >
       ?
-    </summary>
-    <div class="help-tip-popover" role="note" @click.stop>
+    </button>
+    <span v-show="open" class="help-tip-popover" role="note" @click.stop>
       <slot />
-    </div>
-  </details>
+    </span>
+  </span>
 </template>
 
 <style scoped>
@@ -64,9 +72,9 @@ onUnmounted(() => {
   width: 17px;
   height: 17px;
   border-radius: 999px;
-  border: 1px solid #c5d0c8;
+  border: 1px solid var(--line-strong);
   background: transparent;
-  color: #5c6e62;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -81,16 +89,17 @@ onUnmounted(() => {
   display: none;
 }
 .help-tip-trigger:hover {
-  background: #edf3ef;
-  border-color: #93aba0;
-  color: #173328;
+  background: var(--surface-hover);
+  border-color: var(--ink);
+  color: var(--ink);
 }
-.help-tip[open] > .help-tip-trigger {
-  background: #1d4b3b;
-  border-color: #1d4b3b;
-  color: #ffffff;
+.help-tip.open > .help-tip-trigger {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
 }
 .help-tip-popover {
+  display: block;
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
@@ -98,10 +107,10 @@ onUnmounted(() => {
   width: min(320px, 76vw);
   padding: 12px 14px;
   border-radius: 10px;
-  border: 1px solid var(--line, #dbe2dd);
-  background: var(--surface, #ffffff);
-  box-shadow: 0 12px 28px rgba(17, 36, 28, 0.14);
-  color: #46584d;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: none;
+  color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.65;

@@ -1,9 +1,12 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import './style.css'
+import './styles/redesign.css'
 import type { RendererError } from './shared/types'
 import { installTauriBridge } from './transport/tauri'
 import { syncBackendLocale, t } from './i18n'
+import { initTheme } from './composables/useTheme'
+initTheme()
 window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true })
 window.addEventListener(
   'keydown',

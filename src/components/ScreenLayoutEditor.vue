@@ -143,21 +143,21 @@ function keyboardMove(event: KeyboardEvent) {
 <style scoped>
 .screen-layout-stage {
   position: relative;
-  height: 320px;
-  max-width: 640px;
+  height: 292px;
+  max-width: 600px;
   margin: 0 auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-subtle);
-  --node-width: clamp(120px, 25%, 160px);
+  --node-width: 180px;
 }
 .screen-layout-slot,
 .screen-layout-host,
 .screen-layout-peer {
   position: absolute;
   width: var(--node-width);
-  height: 88px;
-  border-radius: 8px;
+  height: 80px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;

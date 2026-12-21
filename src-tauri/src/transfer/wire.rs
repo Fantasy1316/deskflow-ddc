@@ -4,13 +4,10 @@ use super::{
     metrics::{self, Metrics},
     scheduling::Network,
 };
-use aes_gcm::{
-    aead::{AeadInPlace, KeyInit},
-    Aes256Gcm, Nonce,
-};
 use anyhow::{ensure, Context, Result};
 use hkdf::Hkdf;
 use rand::RngCore;
+use ring::aead::{Aad, LessSafeKey, Nonce as RingNonce, UnboundKey, AES_256_GCM};
 use serde::{de::DeserializeOwned, Serialize};
 use sha2::Sha256;
 use std::{
@@ -51,16 +48,20 @@ use tokio::{
 };
 
 pub const CHUNK: usize = 256 * 1024;
-// Stay within the existing frame maximum without a timer/filesystem handoff
-// for every 32 KiB. A bounded send queue and latency pacing protect input.
+// Keep 128 KiB send chunks and a bounded 256 KiB TCP send buffer so bulk file
+// transfers cannot cause Wi-Fi bufferbloat ahead of 125 Hz mouse packets.
 pub const SEND_CHUNK: usize = 128 * 1024;
 const MAX: usize = CHUNK + 4096;
+const SEND_BUFFER_BYTES: usize = 256 * 1024;
+// DSCP CS1 (0x20) maps to Wi-Fi WMM Background (AC_BK) so interactive input
+// traffic in Best-Effort (AC_BE) always preempts bulk file packets.
+const DSCP_CS1_BACKGROUND: u32 = 0x20;
 pub struct Wire {
     socket: TcpStream,
     tx: [u8; 36],
     rx: [u8; 36],
-    encrypt: Aes256Gcm,
-    decrypt: Aes256Gcm,
+    encrypt: LessSafeKey,
+    decrypt: LessSafeKey,
     buffer: Vec<u8>,
     pub metrics: Arc<Metrics>,
     network: Arc<Network>,
@@ -70,10 +71,27 @@ pub struct Wire {
 impl Wire {
     pub async fn handshake(mut socket: TcpStream, secret: &[u8; 32], server: bool) -> Result<Self> {
         socket.set_nodelay(true)?;
-        // A 32 KiB send buffer can starve a Windows/Wi-Fi connection between
-        // acknowledgements. Keep a bounded 256 KiB queue and use measured
-        // sustained congestion to pace bulk traffic. Receive auto-tuning stays on.
-        socket2::SockRef::from(&socket).set_send_buffer_size(256 * 1024)?;
+        // Keep TCP send queue bounded to prevent router/NIC bufferbloat while
+        // latency-driven pacing protects mouse responsiveness. Receive auto-tuning stays on.
+        let sock = socket2::SockRef::from(&socket);
+        let _ = sock.set_send_buffer_size(SEND_BUFFER_BYTES);
+        let _ = sock.set_tos(DSCP_CS1_BACKGROUND);
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::fd::AsRawFd;
+            const SO_NET_SERVICE_TYPE: libc::c_int = 0x1116;
+            const NET_SERVICE_TYPE_BK: libc::c_int = 1;
+            let service_type = NET_SERVICE_TYPE_BK;
+            unsafe {
+                libc::setsockopt(
+                    socket.as_raw_fd(),
+                    libc::SOL_SOCKET,
+                    SO_NET_SERVICE_TYPE,
+                    (&service_type as *const libc::c_int).cast(),
+                    std::mem::size_of_val(&service_type) as libc::socklen_t,
+                );
+            }
+        }
         let mut local = [0; 32];
         rand::thread_rng().fill_bytes(&mut local);
         socket.write_all(&local).await?;
@@ -94,10 +112,18 @@ impl Wire {
         hk.expand(b"deskflow-ddc/files/v1/c2s", &mut c2s)
             .map_err(|_| anyhow::anyhow!("文件密钥派生失败"))?;
         let (tx, rx) = if server { (s2c, c2s) } else { (c2s, s2c) };
+        let encrypt = LessSafeKey::new(
+            UnboundKey::new(&AES_256_GCM, &tx[..32])
+                .map_err(|_| anyhow::anyhow!("文件加密密钥初始化失败"))?,
+        );
+        let decrypt = LessSafeKey::new(
+            UnboundKey::new(&AES_256_GCM, &rx[..32])
+                .map_err(|_| anyhow::anyhow!("文件解密密钥初始化失败"))?,
+        );
         let mut wire = Self {
             socket,
-            encrypt: Aes256Gcm::new_from_slice(&tx[..32]).unwrap(),
-            decrypt: Aes256Gcm::new_from_slice(&rx[..32]).unwrap(),
+            encrypt,
+            decrypt,
             buffer: Vec::with_capacity(MAX + 20),
             metrics: Arc::new(Metrics::default()),
             network: Arc::new(Network::default()),
@@ -132,15 +158,12 @@ impl Wire {
         self.buffer.clear();
         self.buffer.extend_from_slice(&[0; 4]);
         self.buffer.extend_from_slice(bytes);
+        let nonce = RingNonce::assume_unique_for_key(Self::iv(&self.tx, self.sent));
         let tag = self
             .encrypt
-            .encrypt_in_place_detached(
-                Nonce::from_slice(&Self::iv(&self.tx, self.sent)),
-                b"",
-                &mut self.buffer[4..],
-            )
+            .seal_in_place_separate_tag(nonce, Aad::empty(), &mut self.buffer[4..])
             .map_err(|_| anyhow::anyhow!("文件加密失败"))?;
-        self.buffer.extend_from_slice(&tag);
+        self.buffer.extend_from_slice(tag.as_ref());
         let length = (self.buffer.len() - 4) as u32;
         self.buffer[..4].copy_from_slice(&length.to_be_bytes());
         metrics::elapsed(&self.metrics.encrypt, crypto);
@@ -153,41 +176,44 @@ impl Wire {
         self.metrics
             .sent
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);
-        tokio::task::yield_now().await;
         Ok(())
     }
-    pub async fn receive(&mut self) -> Result<Vec<u8>> {
+    pub async fn receive_into(&mut self, out: &mut Vec<u8>) -> Result<()> {
         loop {
             let io = Instant::now();
-            let result: Result<Vec<u8>> = async {
+            let result: Result<()> = async {
                 let len = bounded(self.socket.read_u32()).await? as usize;
                 ensure!((16..=MAX + 16).contains(&len), "文件帧长度无效");
-                let mut bytes = vec![0; len];
-                bounded(self.socket.read_exact(&mut bytes)).await?;
-                Ok(bytes)
+                out.resize(len, 0);
+                bounded(self.socket.read_exact(out)).await?;
+                Ok(())
             }
             .await;
             metrics::elapsed(&self.metrics.network_read, io);
-            let mut plain = result?;
+            result?;
             let crypto = Instant::now();
-            self.decrypt
-                .decrypt_in_place(
-                    Nonce::from_slice(&Self::iv(&self.rx, self.received)),
-                    b"",
-                    &mut plain,
-                )
-                .map_err(|_| anyhow::anyhow!("文件认证或完整性校验失败"))?;
+            let nonce = RingNonce::assume_unique_for_key(Self::iv(&self.rx, self.received));
+            let plain_len = self
+                .decrypt
+                .open_in_place(nonce, Aad::empty(), out)
+                .map_err(|_| anyhow::anyhow!("文件认证或完整性校验失败"))?
+                .len();
+            out.truncate(plain_len);
             metrics::elapsed(&self.metrics.decrypt, crypto);
             self.metrics
                 .received
-                .fetch_add(plain.len() as u64, Ordering::Relaxed);
-            tokio::task::yield_now().await;
+                .fetch_add(plain_len as u64, Ordering::Relaxed);
             self.received = self.received.checked_add(1).context("文件帧序号耗尽")?;
             // Empty authenticated frames are keepalives while hashing a large prefix.
-            if !plain.is_empty() {
-                return Ok(plain);
+            if plain_len > 0 {
+                return Ok(());
             }
         }
+    }
+    pub async fn receive(&mut self) -> Result<Vec<u8>> {
+        let mut buf = Vec::new();
+        self.receive_into(&mut buf).await?;
+        Ok(buf)
     }
     pub async fn json<T: Serialize>(&mut self, v: &T) -> Result<()> {
         self.send(&serde_json::to_vec(v)?).await

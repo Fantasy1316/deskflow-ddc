@@ -15,8 +15,8 @@ describe('cross-system modifier settings', () => {
         }),
       ),
     )
-    expect(html).toMatch(/<option value="common" selected>/)
-    expect(html).not.toMatch(/<select[^>]*disabled/)
+    expect(html).toContain('data-value="common"')
+    expect(html).not.toMatch(/class="app-select-trigger"[^>]*disabled/)
     expect(html).toContain('Control → Win')
     expect(html).toContain('Win → Control')
   })
@@ -33,8 +33,8 @@ describe('cross-system modifier settings', () => {
         }),
       ),
     )
-    expect(html).toMatch(/<option value="common" selected>/)
-    expect(html).toMatch(/<select[^>]*disabled/)
+    expect(html).toContain('data-value="common"')
+    expect(html).toMatch(/class="app-select-trigger"[^>]*disabled/)
     expect(html).toContain('下方显示提供端的设置')
   })
 
@@ -49,7 +49,7 @@ describe('cross-system modifier settings', () => {
         }),
       ),
     )
-    expect(html).toMatch(/<option value="original" selected>/)
-    expect(html).toMatch(/<select[^>]*disabled/)
+    expect(html).toContain('data-value="original"')
+    expect(html).toMatch(/class="app-select-trigger"[^>]*disabled/)
   })
 })

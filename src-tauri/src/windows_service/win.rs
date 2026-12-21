@@ -257,12 +257,12 @@ pub fn no_links(path: &Path) -> Result<()> {
     Ok(())
 }
 pub fn pinned_runtime(source: &Path, dest: &Path) -> Result<()> {
+    no_links(dest)?;
     let files: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!(
         "../../../resources/windows-engine-hashes.json"
     ))?;
     for (relative, hash) in files {
         let path = source.join(&relative);
-        no_links(&path)?;
         let bytes =
             std::fs::read(&path).with_context(|| format!("缺少内置运行文件：{relative}"))?;
         ensure!(
@@ -281,6 +281,7 @@ pub fn pinned_runtime(source: &Path, dest: &Path) -> Result<()> {
 pub fn app_dependencies(dest: &Path) -> Result<()> {
     #[cfg(target_env = "gnu")]
     {
+        no_links(dest)?;
         let source = std::env::current_exe()?
             .parent()
             .context("无法定位应用目录")?
@@ -289,7 +290,6 @@ pub fn app_dependencies(dest: &Path) -> Result<()> {
             serde_json::from_str(include_str!("../../../resources/windows-app-hashes.json"))?;
         for (name, hash) in hashes {
             let path = source.join(&name);
-            no_links(&path)?;
             let bytes = std::fs::read(&path).with_context(|| format!("缺少应用运行库：{name}"))?;
             ensure!(
                 hex::encode(Sha256::digest(&bytes)) == hash,

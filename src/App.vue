@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { platformLabel, shortDeviceName } from './shared/workspace'
+import { shortDeviceName } from './shared/workspace'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import AppIcon from './components/AppIcon.vue'
@@ -17,8 +17,13 @@ import FileTransferPanel from './components/FileTransferPanel.vue'
 import AboutPanel from './components/AboutPanel.vue'
 import { useTransfers } from './composables/useTransfers'
 import { useBridge } from './composables/useBridge'
-import { isEnglish, t, toggleLocale } from './i18n'
+import { t } from './i18n'
 import { version } from '../package.json'
+
+type MainPage = 'dashboard' | 'devices' | 'files' | 'settings'
+type DeviceSubTab = 'display' | 'pairing'
+type SettingsSubTab = 'general' | 'pointer' | 'logs' | 'about'
+
 const {
   state,
   loading,
@@ -35,70 +40,124 @@ const {
   switchDisplayMethod,
   switchingDisplayMethod,
 } = useBridge()
-const page = shallowRef('dashboard')
+
+const page = shallowRef<MainPage>('dashboard')
+const deviceTab = shallowRef<DeviceSubTab>('display')
+const settingsTab = shallowRef<SettingsSubTab>('general')
 const displayPreset = shallowRef<'signal' | 'peer-ddc' | null>(null)
+
+function navigateTo(target: string) {
+  if (target === 'dashboard') {
+    page.value = 'dashboard'
+  } else if (target === 'display') {
+    page.value = 'devices'
+    deviceTab.value = 'display'
+  } else if (target === 'pairing') {
+    page.value = 'devices'
+    deviceTab.value = displayOnly.value ? 'display' : 'pairing'
+  } else if (target === 'devices') {
+    page.value = 'devices'
+  } else if (target === 'files') {
+    page.value = displayOnly.value ? 'dashboard' : 'files'
+  } else if (target === 'sharing' || target === 'general') {
+    page.value = 'settings'
+    settingsTab.value = 'general'
+  } else if (target === 'pointer') {
+    page.value = 'settings'
+    settingsTab.value = displayOnly.value ? 'general' : 'pointer'
+  } else if (target === 'activity' || target === 'logs') {
+    page.value = 'settings'
+    settingsTab.value = 'logs'
+  } else if (target === 'about') {
+    page.value = 'settings'
+    settingsTab.value = 'about'
+  } else if (target === 'settings') {
+    page.value = 'settings'
+  }
+}
+
 function openDisplayWithPreset(method: 'signal' | 'peer-ddc') {
   displayPreset.value = method
-  page.value = 'display'
+  page.value = 'devices'
+  deviceTab.value = 'display'
 }
+
 const seenError = shallowRef<string | null>(null)
-const hasUnreadError = computed(() => !!state.value.lastError && state.value.lastError !== seenError.value)
+const hasUnreadError = computed(
+  () => !!state.value.lastError && state.value.lastError !== seenError.value,
+)
 const pageScroll = ref<HTMLDivElement | null>(null)
 watch(
-  page,
-  (next) => {
+  [page, deviceTab, settingsTab],
+  ([nextPage, , nextSettings]) => {
     pageScroll.value?.scrollTo({ top: 0 })
-    if (next === 'activity' && state.value.lastError) seenError.value = state.value.lastError
+    if (nextPage === 'settings' && nextSettings === 'logs' && state.value.lastError) {
+      seenError.value = state.value.lastError
+    }
   },
   { flush: 'post' },
 )
+
 const files = useTransfers()
-const allNav = [
-  { id: 'dashboard', label: '工作台', icon: 'dashboard' },
-  { id: 'pairing', label: '设备与配对', icon: 'link' },
-  { id: 'display', label: '显示器与输入', icon: 'monitor' },
-  { id: 'sharing', label: '共享设置', icon: 'settings' },
-  { id: 'files', label: '文件传输', icon: 'folder' },
-  { id: 'activity', label: '活动记录', icon: 'clock' },
-  { id: 'about', label: '关于我们', icon: 'info' },
-] as const
+const pendingTransfers = computed(
+  () =>
+    files.transfers.value.filter(
+      (job) => job.status === 'pending' || job.status === 'transferring',
+    ).length,
+)
+
 const displayOnly = computed(() => state.value.config.mode === 'display-only')
+const allNav = [
+  { id: 'dashboard', label: '控制中心', icon: 'dashboard' },
+  { id: 'devices', label: '设备与屏幕', icon: 'monitor' },
+  { id: 'files', label: '文件传输', icon: 'folder' },
+  { id: 'settings', label: '偏好设置', icon: 'settings' },
+] as const
+
 const nav = computed(() =>
   allNav
-    .filter((item) => !displayOnly.value || !['pairing', 'files'].includes(item.id))
+    .filter((item) => !displayOnly.value || item.id !== 'files')
     .map((item) => ({
       ...item,
-      label: t(displayOnly.value && item.id === 'sharing' ? '切换设置' : item.label),
+      label: t(item.label),
     })),
 )
-watch(displayOnly, () => {
-  if (displayOnly.value && ['pairing', 'files'].includes(page.value)) page.value = 'dashboard'
+
+watch(displayOnly, (isDisplayOnly) => {
+  if (isDisplayOnly) {
+    if (page.value === 'files') page.value = 'dashboard'
+    if (deviceTab.value === 'pairing') deviceTab.value = 'display'
+    if (settingsTab.value === 'pointer') settingsTab.value = 'general'
+  }
 })
-const modeSummary = computed(() =>
-  displayOnly.value
-    ? t('仅切换显示器')
-    : t('完整共享 · {role}', {
-        role: state.value.config.role === 'host' ? t('提供键鼠') : t('接收键鼠'),
-      }),
-)
-const connectionLabel = computed(() =>
-  displayOnly.value
-    ? state.value.running
-      ? t('显示器切换已启用')
-      : t('仅切换显示器 · 未启用')
-    : state.value.engine === 'error'
-      ? t('引擎连接失败')
-      : state.value.engine === 'ready'
-        ? t('共享已连接')
-        : state.value.connected
-          ? t('引擎连接中')
-          : state.value.running
-            ? t('等待连接')
-            : t('尚未连接'),
-)
+
+const currentPageTitle = computed(() => {
+  const item = nav.value.find((entry) => entry.id === page.value)
+  return item?.label ?? t('控制中心')
+})
+
+const connectionLabel = computed(() => {
+  if (displayOnly.value) {
+    return state.value.running ? t('显示器切换已启用') : t('仅切换显示器 · 未启用')
+  }
+  if (state.value.engine === 'error') return t('引擎连接失败')
+  if (state.value.engine === 'ready') return t('共享已连接')
+  if (state.value.connected) return t('引擎连接中')
+  if (state.value.running) return t('等待连接')
+  return t('尚未连接')
+})
+
 const on = computed(() =>
   displayOnly.value ? state.value.running : state.value.connected && state.value.engine === 'ready',
 )
+const roleBadge = computed(() =>
+  displayOnly.value
+    ? t('仅切屏')
+    : state.value.config.role === 'host'
+      ? t('提供键鼠')
+      : t('接收键鼠'),
+)
+
 const isMacDesktop = computed(() => !state.value.preview && state.value.platform === 'darwin')
 const isWinDesktop = computed(() => !state.value.preview && state.value.platform === 'win32')
 const windowMaximized = ref(false)
@@ -157,6 +216,7 @@ onBeforeUnmount(() => {
   unlistenResize = null
 })
 </script>
+
 <template>
   <div :class="['app-layout', { 'is-macos': isMacDesktop, 'is-windows': isWinDesktop }]">
     <aside class="sidebar">
@@ -166,12 +226,14 @@ onBeforeUnmount(() => {
         data-tauri-drag-region
       ></div>
       <div class="brand">
-        <span class="brand-mark"
-          ><img :src="appIcon" width="36" height="36" alt="Deskflow DDC"
-        /></span>
-        <div><b>Deskflow DDC</b><small>{{ t('一屏双机 · 自由切换') }}</small></div>
+        <span class="brand-mark">
+          <img :src="appIcon" width="30" height="30" alt="Deskflow DDC" />
+        </span>
+        <div>
+          <b>Deskflow DDC</b>
+        </div>
       </div>
-      <span class="nav-caption">{{ t('工作空间') }}</span>
+
       <nav class="nav-list" :aria-label="t('主导航')">
         <button
           v-for="item in nav"
@@ -182,50 +244,46 @@ onBeforeUnmount(() => {
           :aria-current="page === item.id ? 'page' : undefined"
           @click="page = item.id"
         >
-          <AppIcon :name="item.icon" /><span>{{ item.label }}</span
-          ><span
-            v-if="item.id === 'activity' && hasUnreadError"
+          <AppIcon :name="item.icon" :size="16" />
+          <span>{{ item.label }}</span>
+          <span
+            v-if="item.id === 'settings' && hasUnreadError"
             class="nav-alert"
             :title="t('有新的错误记录')"
           ></span>
-          <span
-            v-if="
-              item.id === 'files' && files.transfers.value.some((job) => job.status === 'pending')
-            "
-            class="nav-alert"
-          ></span>
+          <span v-if="item.id === 'files' && pendingTransfers > 0" class="nav-badge-count">
+            {{ pendingTransfers }}
+          </span>
         </button>
       </nav>
+
       <div class="sidebar-bottom">
-        <div class="local-device">
-          <span class="device-avatar"><AppIcon name="laptop" :size="20" /></span>
-          <div>
-            <strong :title="state.config.deviceName">{{
-              shortDeviceName(state.config.deviceName)
-            }}</strong
-            ><small>{{ platformLabel(state.platform) }} · {{ t('本机') }}</small>
-          </div>
-        </div>
-        <div class="version">
-          <span>v{{ version }}</span>
-          <button
-            type="button"
-            class="locale-toggle"
-            :title="t('切换界面语言')"
-            @click="toggleLocale"
-          >
-            {{ isEnglish ? '中文' : 'EN' }}
-          </button>
-        </div>
+        <button
+          type="button"
+          class="sidebar-self-card"
+          :title="state.config.deviceName"
+          @click="navigateTo('about')"
+        >
+          <span class="sidebar-self-meta">
+            <span class="sidebar-self-name">{{ shortDeviceName(state.config.deviceName) }}</span>
+            <span class="sidebar-self-sub">v{{ version }} · {{ roleBadge }}</span>
+          </span>
+          <i :class="['live-dot', { 'is-ok': on }]"></i>
+        </button>
       </div>
     </aside>
+
     <div class="main-area">
       <header class="topbar" data-tauri-drag-region>
-        <div class="breadcrumb" data-tauri-drag-region>
-          <span class="mode-summary" data-tauri-drag-region>{{ modeSummary }}</span>
+        <div class="topbar-left" data-tauri-drag-region>
+          <span class="topbar-title" data-tauri-drag-region>{{ currentPageTitle }}</span>
+          <span :class="['topbar-pill', { 'is-ok': on }]">
+            <i :class="['live-dot', { 'is-ok': on }]"></i>
+            {{ connectionLabel }}
+          </span>
         </div>
+
         <div class="topbar-actions">
-          <span :class="['status-pill', { online: on }]"><i></i>{{ connectionLabel }}</span>
           <button
             v-if="state.running || state.switching || emergencyBusy"
             class="button secondary compact stop-sharing"
@@ -233,16 +291,28 @@ onBeforeUnmount(() => {
             :disabled="emergencyBusy"
             @click="act({ type: 'emergencyStop' })"
           >
-            <AppIcon name="power" :size="16" />{{
+            <AppIcon name="power" :size="15" />{{
               emergencyBusy ? t('正在恢复…') : displayOnly ? t('停用切换') : t('停止共享')
             }}
           </button>
+          <button
+            v-else
+            class="button primary compact"
+            :disabled="busy || !displayConfigured || state.preview"
+            @click="act({ type: 'start' })"
+          >
+            <AppIcon name="power" :size="15" />{{
+              displayOnly ? t('启用显示器切换') : t('开始共享')
+            }}
+          </button>
+
           <RecoveryHelp
             :display-only="displayOnly"
             :running="state.running"
             :busy="emergencyBusy"
             @stop="act({ type: 'emergencyStop' })"
           />
+
           <div v-if="isWinDesktop" class="win-controls">
             <button
               type="button"
@@ -303,11 +373,13 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </header>
+
       <div ref="pageScroll" class="page-scroll">
         <div v-if="state.preview" class="preview-strip">
           <AppIcon name="monitor" :size="15" /> {{ t('浏览器预览 · 显示器、网络与键鼠操作需要打开桌面 App') }}
         </div>
-        <main class="content">
+
+        <main class="content page-content">
           <OutputRecovery
             :state="state"
             :busy="busy"
@@ -327,9 +399,12 @@ onBeforeUnmount(() => {
             @dismiss="dismissFailure"
             @export="act({ type: 'exportDiagnostics' })"
             @stop="act({ type: 'emergencyStop' })"
-            @navigate="page = $event"
+            @navigate="navigateTo($event)"
           />
+
           <div v-if="loading" class="empty-state">{{ t('正在读取设备状态…') }}</div>
+
+          <!-- 1. Control Center -->
           <Dashboard
             v-else-if="page === 'dashboard'"
             :state="state"
@@ -339,52 +414,54 @@ onBeforeUnmount(() => {
             :failure-message="failure?.message ?? null"
             :switch-display-method="switchDisplayMethod"
             @action="act"
-            @navigate="page = $event"
+            @navigate="navigateTo($event)"
             @open-display-preset="openDisplayWithPreset"
             @switch="act({ type: 'switch', target: $event })"
             @lock-peer="act({ type: 'lockPeer' })"
           />
-          <PairingPanel
-            v-else-if="page === 'pairing'"
-            :state="state"
-            :busy="busy"
-            :connect="saveAndStart"
-            @action="act"
-          />
-          <DisplayPanel
-            v-else-if="page === 'display'"
-            :state="state"
-            :busy="busy"
-            :execute="act"
-            :preset-method="displayPreset"
-            @clear-preset="displayPreset = null"
-            @action="act"
-          />
-          <DisplayOnlySettings
-            v-else-if="page === 'sharing' && displayOnly"
-            :state="state"
-            :busy="busy"
-            :execute="act"
-            @action="act"
-          />
-          <SharingPanel
-            v-else-if="page === 'sharing'"
-            :state="state"
-            :busy="busy"
-            :checking-accessibility="pendingAction === 'checkAccessibility'"
-            :execute="act"
-            @action="act"
-          />
-          <ActivityPanel
-            v-else-if="page === 'activity'"
-            :logs="state.logs"
-            :busy="busy"
-            :storage-error="state.diagnostics.error"
-            :preview="state.preview"
-            @export="act({ type: 'exportDiagnostics' })"
-            @open-folder="act({ type: 'openLogFolder' })"
-            @open-config="act({ type: 'openDataFolder' })"
-          />
+
+          <!-- 2. Devices & Display -->
+          <section v-else-if="page === 'devices'">
+            <div v-if="!displayOnly" class="rd-segmented" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="deviceTab === 'display'"
+                :class="['rd-seg-btn', { active: deviceTab === 'display' }]"
+                @click="deviceTab = 'display'"
+              >
+                {{ t('显示器切屏') }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="deviceTab === 'pairing'"
+                :class="['rd-seg-btn', { active: deviceTab === 'pairing' }]"
+                @click="deviceTab = 'pairing'"
+              >
+                {{ t('设备配对') }}
+              </button>
+            </div>
+
+            <DisplayPanel
+              v-if="displayOnly || deviceTab === 'display'"
+              :state="state"
+              :busy="busy"
+              :execute="act"
+              :preset-method="displayPreset"
+              @clear-preset="displayPreset = null"
+              @action="act"
+            />
+            <PairingPanel
+              v-else
+              :state="state"
+              :busy="busy"
+              :connect="saveAndStart"
+              @action="act"
+            />
+          </section>
+
+          <!-- 3. File Transfer -->
           <FileTransferPanel
             v-else-if="page === 'files'"
             :transfers="files.transfers.value"
@@ -399,20 +476,81 @@ onBeforeUnmount(() => {
             @action="files.act"
             @clear-finished="files.clearFinished"
           />
-          <AboutPanel v-else-if="page === 'about'" />
+
+          <!-- 4. Preferences -->
+          <section v-else-if="page === 'settings'">
+            <div class="rd-segmented" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="settingsTab === 'general'"
+                :class="['rd-seg-btn', { active: settingsTab === 'general' }]"
+                @click="settingsTab = 'general'"
+              >
+                {{ displayOnly ? t('切换设置') : t('常规与快捷键') }}
+              </button>
+              <button
+                v-if="!displayOnly"
+                type="button"
+                role="tab"
+                :aria-selected="settingsTab === 'pointer'"
+                :class="['rd-seg-btn', { active: settingsTab === 'pointer' }]"
+                @click="settingsTab = 'pointer'"
+              >
+                {{ t('跨屏与键鼠') }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="settingsTab === 'logs'"
+                :class="['rd-seg-btn', { active: settingsTab === 'logs' }]"
+                @click="settingsTab = 'logs'"
+              >
+                {{ t('诊断日志') }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="settingsTab === 'about'"
+                :class="['rd-seg-btn', { active: settingsTab === 'about' }]"
+                @click="settingsTab = 'about'"
+              >
+                {{ t('关于') }}
+              </button>
+            </div>
+
+            <DisplayOnlySettings
+              v-if="settingsTab === 'general' && displayOnly"
+              :state="state"
+              :busy="busy"
+              :execute="act"
+              @action="act"
+            />
+            <SharingPanel
+              v-else-if="settingsTab === 'general' || settingsTab === 'pointer'"
+              :state="state"
+              :busy="busy"
+              :section="settingsTab"
+              :checking-accessibility="pendingAction === 'checkAccessibility'"
+              :execute="act"
+              @action="act"
+            />
+            <ActivityPanel
+              v-else-if="settingsTab === 'logs'"
+              :logs="state.logs"
+              :busy="busy"
+              :storage-error="state.diagnostics.error"
+              :preview="state.preview"
+              @export="act({ type: 'exportDiagnostics' })"
+              @open-folder="act({ type: 'openLogFolder' })"
+              @open-config="act({ type: 'openDataFolder' })"
+            />
+            <AboutPanel v-else-if="settingsTab === 'about'" />
+          </section>
         </main>
-        <footer class="app-footer">
-          <span
-            ><AppIcon name="shield" :size="14" />
-            {{
-              displayOnly
-                ? t('本机 DDC 控制 · 无需网络连接')
-                : t('局域网直连 · 数据留在你的设备之间')
-            }}</span
-          ><span>{{ t('一个工作空间，两台电脑') }}</span>
-        </footer>
       </div>
     </div>
+
     <div v-if="notice" :class="['toast', { error: noticeError }]" role="status">
       <AppIcon :name="noticeError ? 'alert' : 'check'" :size="20" />
       <span :class="{ 'copyable-text': noticeError }">{{ notice }}</span>

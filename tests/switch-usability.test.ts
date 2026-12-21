@@ -144,7 +144,7 @@ describe('one-save output selection', () => {
     })
     expect(result).toContain('无需先保存')
     expect(result).not.toContain('先保存切屏方式')
-    expect(result).toMatch(/<option[^>]*value="built-in"[^>]*disabled/)
+    expect(result).toContain('data-disabled-options="built-in"')
     expect(result).toContain('内置屏不能作为允许断开的共用输出')
     expect(actionSchema.parse({ type: 'scanDisplays', method: 'signal' }).type).toBe('scanDisplays')
     expect(actionSchema.safeParse({ type: 'scanDisplays', method: 'shell' }).success).toBe(false)

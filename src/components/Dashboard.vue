@@ -7,6 +7,7 @@ import WorkspaceOverview from './dashboard/WorkspaceOverview.vue'
 import DisplaySourcePicker from './dashboard/DisplaySourcePicker.vue'
 import type { Snapshot } from '../shared/types'
 import { shortDeviceName } from '../shared/workspace'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import {
   dismissPeerDdcUpgrade,
   getDismissedPeerDdcPeers,
@@ -108,27 +109,51 @@ const shortcut = computed(() =>
     .replace('shift', 'Shift')
     .split('+'),
 )
+const recentLogs = computed(() => props.state.logs.slice(0, 3))
+const formatLogTime = (value: string) => {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(value))
+  } catch {
+    return ''
+  }
+}
+const methodLabel = computed(() =>
+  props.state.config.displayMethod === 'peer-ddc'
+    ? t('对端代理 DDC')
+    : props.state.config.displayMethod === 'signal'
+      ? 'Signal Switch'
+      : 'DDC/CI',
+)
+const layoutSummary = computed(() => {
+  const side =
+    props.state.config.role === 'host'
+      ? props.state.config.layoutSide
+      : (props.state.sessionLayout?.hostSide ?? 'off')
+  if (side === 'off') return t('仅快捷键切换')
+  const sideText =
+    side === 'left'
+      ? t('左侧')
+      : side === 'right'
+        ? t('右侧')
+        : side === 'top'
+          ? t('上方')
+          : t('下方')
+  return t('{side}边缘跨屏', { side: sideText })
+})
+const modifierSummary = computed(() => {
+  const map =
+    props.state.config.role === 'host'
+      ? props.state.config.modifierMapping
+      : (props.state.peer?.modifierMapping ?? 'original')
+  return map === 'common' ? 'Cmd ↔ Ctrl' : t('保持原始按键')
+})
 </script>
 <template>
   <section class="dashboard-page">
-    <div class="page-heading">
-      <div>
-        <h1>{{ t('工作台') }}</h1>
-        <p>
-          {{
-            displayOnly
-              ? t('无需网络连接，仅通过本机切换显示器输入源。')
-              : t('查看设备状态，切换共享显示器和键鼠。')
-          }}
-        </p>
-      </div>
-      <button
-        class="button secondary"
-        @click="$emit('navigate', displayOnly ? 'display' : 'pairing')"
-      >
-        <AppIcon name="settings" :size="17" />{{ displayOnly ? t('配置显示器') : t('管理设备') }}
-      </button>
-    </div>
     <div v-if="displayOnly" class="panel standalone-activation">
       <div>
         <h2>{{ t('仅切换显示器') }}</h2>
@@ -253,6 +278,97 @@ const shortcut = computed(() =>
         </button>
       </div>
     </section>
+    <!-- 2-Column Bento: Quick Controls + Live LAN Telemetry -->
+    <div v-if="!displayOnly" class="dash-bento">
+      <div class="dash-bento-card">
+        <div class="dash-bento-head">
+          <span>{{ t('快捷控制') }}</span>
+        </div>
+        <div class="dash-tile-grid">
+          <button
+            type="button"
+            :class="['dash-tile', { 'is-on': state.config.clipboard }]"
+            @click="$emit('navigate', 'sharing')"
+          >
+            <div>
+              <div class="dash-tile-title">{{ t('跨端剪贴板') }}</div>
+              <div class="dash-tile-meta">
+                {{ state.config.clipboard ? t('含文件复制粘贴') : t('已关闭') }}
+              </div>
+            </div>
+            <AppIcon name="clipboard" :size="16" />
+          </button>
+
+          <button
+            type="button"
+            :class="['dash-tile', { 'is-on': state.config.layoutSide !== 'off' }]"
+            @click="$emit('navigate', 'pointer')"
+          >
+            <div>
+              <div class="dash-tile-title">{{ t('边缘鼠标跨屏') }}</div>
+              <div class="dash-tile-meta">{{ layoutSummary }}</div>
+            </div>
+            <AppIcon name="mouse" :size="16" />
+          </button>
+
+          <button
+            type="button"
+            :class="['dash-tile', { 'is-on': state.config.modifierMapping === 'common' }]"
+            @click="$emit('navigate', 'pointer')"
+          >
+            <div>
+              <div class="dash-tile-title">{{ t('修饰键映射') }}</div>
+              <div class="dash-tile-meta">{{ modifierSummary }}</div>
+            </div>
+            <AppIcon name="keyboard" :size="16" />
+          </button>
+
+          <button
+            type="button"
+            class="dash-tile"
+            @click="sourcePickerOpen = !sourcePickerOpen"
+          >
+            <div>
+              <div class="dash-tile-title">{{ t('校正画面来源') }}</div>
+              <div class="dash-tile-meta">{{ methodLabel }}</div>
+            </div>
+            <AppIcon name="refresh" :size="16" />
+          </button>
+        </div>
+      </div>
+
+      <div class="dash-bento-card">
+        <div class="dash-bento-head">
+          <span>{{ t('局域网链路') }}</span>
+          <button type="button" class="text-button" @click="$emit('navigate', 'logs')">
+            {{ t('诊断日志') }}
+          </button>
+        </div>
+        <div class="dash-link-summary">
+          <div class="dash-link-peer">
+            <span class="dash-link-name">{{
+              state.connected ? peerLabel : t('等待配对设备')
+            }}</span>
+            <span class="dash-bento-sub">{{
+              state.connected ? t('TLS 1.3 加密直连') : t('等待与对端建立加密连接')
+            }}</span>
+          </div>
+          <span :class="['dash-link-pill', { 'is-ok': state.connected }]">
+            <i></i>{{ state.connected ? 'TLS 1.3' : t('未连接') }}
+          </span>
+        </div>
+        <div class="dash-mini-feed">
+          <div v-for="log in recentLogs" :key="log.id" class="dash-mini-item">
+            <span class="dash-mini-msg">{{ translateRuntimeMessage(log.message) }}</span>
+            <time class="dash-mini-time" :datetime="log.time">{{ formatLogTime(log.time) }}</time>
+          </div>
+          <div v-if="!recentLogs.length" class="dash-mini-item">
+            <span class="dash-mini-msg">{{ t('暂无运行记录') }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="shortcut-strip">
       <span
         ><AppIcon name="keyboard" :size="18" />{{
@@ -322,5 +438,160 @@ const shortcut = computed(() =>
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+.dash-bento {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.dash-bento-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-bento-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.dash-bento-sub {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.dash-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dash-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+.dash-tile:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.dash-tile.is-on {
+  background: var(--soft);
+  border-color: var(--soft-border);
+  color: var(--green);
+}
+.dash-tile-title {
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--ink);
+}
+.dash-tile-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.dash-tile.is-on .dash-tile-meta {
+  color: var(--green);
+}
+.dash-link-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dash-link-peer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dash-link-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.dash-link-pill > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.dash-link-pill.is-ok {
+  border-color: var(--soft-border);
+  background: var(--soft);
+  color: var(--green);
+}
+.dash-link-pill.is-ok > i {
+  background: var(--ok);
+}
+.dash-mini-feed {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dash-mini-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+  min-width: 0;
+}
+.dash-mini-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-mini-time {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px) {
+  .dash-bento {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

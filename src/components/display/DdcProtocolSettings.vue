@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppSelect from '../AppSelect.vue'
 import type { Config, DdcDetection, InputProtocol, ProtocolChoice } from '../../shared/types'
 import { inputValueLabel, protocolName } from '../../shared/ddc'
 import { canUseAutoSwitch, shouldSuggestDdcFallback } from '../../shared/display-guidance'
@@ -42,9 +43,22 @@ function apply() {
   emit('protocolChanged', previous, result.value.recommended)
   emit('apply', result.value.recommended)
 }
-function select(event: Event) {
+const protocolOptions = computed(() => [
+  { value: 'auto', label: t('自动配置（推荐）') },
+  { value: 'standard', label: t('标准输入控制') },
+  ...(props.platform === 'darwin' || current.value === 'input-alt'
+    ? [
+        {
+          value: 'input-alt',
+          label: t('兼容输入控制（部分 LG / input-alt）'),
+          disabled: props.platform !== 'darwin',
+        },
+      ]
+    : []),
+])
+function select(nextValue: string) {
   const previous = current.value
-  const next = (event.target as HTMLSelectElement).value as ProtocolChoice
+  const next = nextValue as ProtocolChoice
   choice.value = next
   emit('protocolChanged', previous, next === 'auto' ? autoProtocol.value : next)
 }
@@ -66,20 +80,16 @@ function select(event: Event) {
         {{ t('开始检测') }}
       </button>
     </div>
-    <label class="field"
-      ><span>{{ t('控制方式') }}</span
-      ><select :value="choice" :disabled="locked" @change="select">
-        <option value="auto">{{ t('自动配置（推荐）') }}</option>
-        <option value="standard">{{ t('标准输入控制') }}</option>
-        <option
-          v-if="platform === 'darwin' || current === 'input-alt'"
-          value="input-alt"
-          :disabled="platform !== 'darwin'"
-        >
-          {{ t('兼容输入控制（部分 LG / input-alt）') }}
-        </option>
-      </select></label
-    >
+    <div class="field">
+      <span>{{ t('控制方式') }}</span>
+      <AppSelect
+        :model-value="choice"
+        width="100%"
+        :disabled="locked"
+        :options="protocolOptions"
+        @update:model-value="select"
+      />
+    </div>
     <p class="hint">
       {{
         choice === 'auto'

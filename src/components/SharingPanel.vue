@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import HelpTip from './HelpTip.vue'
+import AppSelect from './AppSelect.vue'
 import OperationModePicker from './OperationModePicker.vue'
 import SettingsLock from './SettingsLock.vue'
 import PointerSettings from './PointerSettings.vue'
@@ -10,7 +11,8 @@ import WindowsServiceSettings from './WindowsServiceSettings.vue'
 import LinuxSupport from './LinuxSupport.vue'
 import StartupSettings from './StartupSettings.vue'
 import { useConfigDraft } from '../composables/useConfigDraft'
-import { t } from '../i18n'
+import { useTheme, type ThemePreference } from '../composables/useTheme'
+import { locale, setLocale, t, type Locale } from '../i18n'
 import type { Action, Snapshot } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
 const props = defineProps<{
@@ -18,8 +20,21 @@ const props = defineProps<{
   busy: boolean
   checkingAccessibility: boolean
   execute: ActionRunner
+  section?: 'general' | 'pointer'
 }>()
 const emit = defineEmits<{ action: [action: Action] }>()
+const { themePreference, setThemePreference } = useTheme()
+const showGeneral = computed(() => !props.section || props.section === 'general')
+const showPointer = computed(() => !props.section || props.section === 'pointer')
+const languageOptions = [
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'en', label: 'English' },
+]
+const themeOptions = computed(() => [
+  { value: 'system', label: t('跟随系统') },
+  { value: 'light', label: t('浅色模式') },
+  { value: 'dark', label: t('深色模式') },
+])
 const { draft, value, reset } = useConfigDraft(() => props.state.config)
 const dirty = computed(() => JSON.stringify(value()) !== JSON.stringify(props.state.config))
 const locked = computed(() => props.busy || props.state.running)
@@ -46,29 +61,69 @@ const label = (value: string) =>
     .replace('alt', 'Alt')
     .replace('shift', 'Shift')
     .replaceAll('+', ' + ')
+const shortcutOptions = computed(() =>
+  shortcuts.value.map((shortcut) => ({
+    value: shortcut,
+    label:
+      label(shortcut) +
+      (windowsHost.value && /\+F12$/.test(shortcut) ? t('（Windows 保留键）') : ''),
+    disabled: windowsHost.value && /\+F12$/.test(shortcut),
+  })),
+)
+const clipboardSizeOptions = [
+  { value: '1', label: '1 MB' },
+  { value: '4', label: '4 MB' },
+  { value: '8', label: '8 MB' },
+  { value: '16', label: '16 MB' },
+  { value: '32', label: '32 MB' },
+]
 </script>
 <template>
   <section>
-    <div class="page-heading">
+    <div v-if="dirty" class="page-heading" style="margin-bottom: 14px">
       <div>
-        <h1>{{ t('共享设置') }}</h1>
-        <p>{{ t('共享方式由你决定，键鼠可以连接在任意一端。') }}</p>
+        <p>{{ t('有未保存的设置更改') }}</p>
       </div>
       <button
         type="button"
-        class="button primary"
+        class="button primary compact"
         :disabled="locked || !dirty"
         @click="submitSave"
       >
         {{ t('保存共享设置') }}
       </button>
     </div>
-    <OperationModePicker :state="state" :busy="busy" :execute="execute" />
-    <StartupSettings :state="state" :busy="busy" @action="emit('action', $event)" />
-    <LinuxSupport :state="state" :busy="busy" @action="emit('action', $event)" />
+    <div v-if="showGeneral" class="rd-group-wrap">
+      <div class="rd-group-title">{{ t('界面与外观') }}</div>
+      <div class="rd-group">
+        <div class="rd-row">
+          <div class="rd-row-label">
+            <span class="rd-row-title">{{ t('界面语言') }}</span>
+          </div>
+          <AppSelect
+            :model-value="locale"
+            :options="languageOptions"
+            @update:model-value="setLocale($event as Locale)"
+          />
+        </div>
+        <div class="rd-row">
+          <div class="rd-row-label">
+            <span class="rd-row-title">{{ t('外观主题') }}</span>
+          </div>
+          <AppSelect
+            :model-value="themePreference"
+            :options="themeOptions"
+            @update:model-value="setThemePreference($event as ThemePreference)"
+          />
+        </div>
+      </div>
+    </div>
+    <OperationModePicker v-if="showGeneral" :state="state" :busy="busy" :execute="execute" />
+    <StartupSettings v-if="showGeneral" :state="state" :busy="busy" @action="emit('action', $event)" />
+    <LinuxSupport v-if="showGeneral" :state="state" :busy="busy" @action="emit('action', $event)" />
     <SettingsLock v-if="state.running" :busy="busy" @stop="emit('action', { type: 'stop' })" />
     <form id="sharing-settings-form" @submit.prevent="submitSave">
-      <div class="panel">
+      <div v-if="showGeneral" class="panel">
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="keyboard" /></span>
           <div>
@@ -90,20 +145,15 @@ const label = (value: string) =>
         <p v-if="!isHost" class="hint">
           {{ t('本机是接收端，运行时使用提供端的快捷键和剪贴板设置。') }}
         </p>
-        <label class="field"
-          ><span>{{ t('在两台电脑之间切换') }}</span
-          ><select v-model="draft.shortcut" :disabled="locked || !isHost">
-            <option
-              v-for="shortcut in shortcuts"
-              :key="shortcut"
-              :value="shortcut"
-              :disabled="windowsHost && /\+F12$/.test(shortcut)"
-            >
-              {{ label(shortcut)
-              }}{{ windowsHost && /\+F12$/.test(shortcut) ? t('（Windows 保留键）') : '' }}
-            </option>
-          </select></label
-        >
+        <div class="field">
+          <span>{{ t('在两台电脑之间切换') }}</span>
+          <AppSelect
+            v-model="draft.shortcut"
+            width="100%"
+            :disabled="locked || !isHost"
+            :options="shortcutOptions"
+          />
+        </div>
         <div class="setting-row">
           <div>
             <strong>{{ t('恢复到键鼠提供端') }}</strong>
@@ -119,16 +169,18 @@ const label = (value: string) =>
           <kbd>Ctrl + Alt + Shift + L</kbd>
         </div>
       </div>
-      <div v-if="reservedShortcut" class="inline-info" role="alert">
+      <div v-if="showGeneral && reservedShortcut" class="inline-info" role="alert">
         {{ t('F12 是 Windows 保留键。请选择 Ctrl + Alt + F10 或 F9，保存后重新开始共享。') }}
       </div>
       <WindowsServiceSettings
+        v-if="showGeneral"
         v-model="draft.windowsSecureInput"
         :state="state"
         :busy="busy"
         @action="emit('action', $event)"
       />
       <ModifierSettings
+        v-if="showPointer"
         v-model="draft.modifierMapping"
         :locked="locked"
         :is-host="isHost"
@@ -136,6 +188,7 @@ const label = (value: string) =>
         :host-mapping="state.peer?.modifierMapping"
       />
       <PointerSettings
+        v-if="showPointer"
         v-model:side="draft.layoutSide"
         v-model:video="draft.crossScreenVideo"
         v-model:retained="draft.retainedDisplayId"
@@ -143,7 +196,7 @@ const label = (value: string) =>
         :is-host="isHost"
         :state="state"
       />
-      <div class="panel">
+      <div v-if="showGeneral" class="panel">
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="clipboard" /></span>
           <div>
@@ -164,21 +217,18 @@ const label = (value: string) =>
               :aria-label="t('启用剪贴板共享')" /><span></span
           ></label>
         </div>
-        <label class="field small-field"
-          ><span>{{ t('单次剪贴板传输上限') }}</span
-          ><select
-            v-model.number="draft.clipboardMegabytes"
+        <div class="field small-field">
+          <span>{{ t('单次剪贴板传输上限') }}</span>
+          <AppSelect
+            :model-value="String(draft.clipboardMegabytes)"
+            width="100%"
             :disabled="locked || !isHost || !draft.clipboard"
-          >
-            <option :value="1">1 MB</option>
-            <option :value="4">4 MB</option>
-            <option :value="8">8 MB</option>
-            <option :value="16">16 MB</option>
-            <option :value="32">32 MB</option>
-          </select></label
-        >
+            :options="clipboardSizeOptions"
+            @update:model-value="draft.clipboardMegabytes = Number($event)"
+          />
+        </div>
       </div>
-      <div class="panel">
+      <div v-if="showGeneral" class="panel">
         <div class="panel-heading">
           <span class="section-icon"><AppIcon name="wifi" /></span>
           <div>
@@ -210,7 +260,7 @@ const label = (value: string) =>
         <p class="hint">{{ t('使用加密控制连接与 Deskflow TLS') }}</p>
       </div>
     </form>
-    <div class="panel">
+    <div v-if="showGeneral" class="panel">
       <div class="panel-heading">
         <span class="section-icon"><AppIcon name="cable" /></span>
         <div>

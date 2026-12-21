@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import HelpTip from './HelpTip.vue'
+import AppSelect from './AppSelect.vue'
 import ScreenLayoutEditor from './ScreenLayoutEditor.vue'
 import { t } from '../i18n'
 import type { Config, Snapshot } from '../shared/types'
@@ -34,6 +35,31 @@ const retainedAvailable = computed(
       retained.value === 'internal' ? d.internal : d.id === retained.value,
     ),
 )
+const sideOptions = computed(() => [
+  { value: 'off', label: t('关闭鼠标边缘跨屏，仅使用按钮和快捷键') },
+  { value: 'left', label: t('左侧') },
+  { value: 'right', label: t('右侧') },
+  { value: 'top', label: t('上方') },
+  { value: 'bottom', label: t('下方') },
+])
+const videoOptions = computed(() => [
+  { value: 'manual', label: t('画面仅手动切换，边缘只转移键鼠（推荐）') },
+  { value: 'follow', label: t('允许边缘跟随键鼠切换画面') },
+  { value: 'keep', label: t('目标有独立屏幕时仅转移键鼠，否则允许边缘切换画面') },
+])
+const retainedOptions = computed(() => [
+  { value: '', label: t('没有独立屏幕，仅使用共用显示器') },
+  ...(retained.value === 'internal'
+    ? [{ value: 'internal', label: t('原配置的内置屏幕') }]
+    : []),
+  ...(!retainedAvailable.value && retained.value !== ''
+    ? [{ value: retained.value, label: t('所选屏幕已断开，请重新选择') }]
+    : []),
+  ...props.state.cursorDisplays.map((display) => ({
+    value: display.id,
+    label: `${display.name} · ${display.bounds.width} × ${display.bounds.height}`,
+  })),
+])
 </script>
 
 <template>
@@ -57,18 +83,18 @@ const retainedAvailable = computed(
       :host-name="hostName"
       :peer-name="peerName"
     />
-    <label class="field"
-      ><span>{{ t('键鼠提供端相对接收端的位置') }}</span
-      ><select v-model="displayedSide" :disabled="locked || !isHost">
-        <option value="off">{{ t('关闭鼠标边缘跨屏，仅使用按钮和快捷键') }}</option>
-        <option value="left">{{ t('左侧') }}</option>
-        <option value="right">{{ t('右侧') }}</option>
-        <option value="top">{{ t('上方') }}</option>
-        <option value="bottom">{{ t('下方') }}</option>
-      </select></label
-    >
-    <label class="field"
-      ><span
+    <div class="field">
+      <span>{{ t('键鼠提供端相对接收端的位置') }}</span>
+      <AppSelect
+        :model-value="displayedSide"
+        width="100%"
+        :disabled="locked || !isHost"
+        :options="sideOptions"
+        @update:model-value="displayedSide = $event as Config['layoutSide']"
+      />
+    </div>
+    <div class="field">
+      <span
         >{{ t('鼠标跨屏时，共用显示器如何切换')
         }}<HelpTip v-if="displayedSide !== 'off'" :label="t('跨屏行为说明')">
           <p v-if="displayedVideo === 'manual'">
@@ -83,17 +109,17 @@ const retainedAvailable = computed(
           </p>
           <p>{{ t('按钮和切换快捷键始终用于切换共用屏幕画面。') }}</p>
         </HelpTip></span
-      ><select
-        v-model="displayedVideo"
-        :disabled="locked || !isHost || state.config.displayMethod === 'signal'"
       >
-        <option value="manual">{{ t('画面仅手动切换，边缘只转移键鼠（推荐）') }}</option>
-        <option value="follow">{{ t('允许边缘跟随键鼠切换画面') }}</option>
-        <option value="keep">{{ t('目标有独立屏幕时仅转移键鼠，否则允许边缘切换画面') }}</option>
-      </select></label
-    >
-    <label class="field"
-      ><span
+      <AppSelect
+        :model-value="displayedVideo"
+        width="100%"
+        :disabled="locked || !isHost || state.config.displayMethod === 'signal'"
+        :options="videoOptions"
+        @update:model-value="displayedVideo = $event as Config['crossScreenVideo']"
+      />
+    </div>
+    <div class="field">
+      <span
         >{{ t('本机独立屏幕')
         }}<HelpTip :label="t('独立屏幕说明')">
           <p>
@@ -102,14 +128,13 @@ const retainedAvailable = computed(
             }}
           </p>
         </HelpTip></span
-      ><select v-model="retained" :disabled="locked">
-        <option value="">{{ t('没有独立屏幕，仅使用共用显示器') }}</option>
-        <option v-if="retained === 'internal'" value="internal">{{ t('原配置的内置屏幕') }}</option>
-        <option v-if="!retainedAvailable" :value="retained">{{ t('所选屏幕已断开，请重新选择') }}</option>
-        <option v-for="display in state.cursorDisplays" :key="display.id" :value="display.id">
-          {{ display.name }} · {{ display.bounds.width }} × {{ display.bounds.height }}
-        </option>
-      </select></label
-    >
+      >
+      <AppSelect
+        v-model="retained"
+        width="100%"
+        :disabled="locked"
+        :options="retainedOptions"
+      />
+    </div>
   </div>
 </template>

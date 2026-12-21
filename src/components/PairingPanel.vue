@@ -81,7 +81,6 @@ async function connectDevices() {
     <div class="page-heading">
       <div>
         <h1>{{ t('设备与配对') }}</h1>
-        <p>{{ t('选择键鼠提供端，在同一局域网中连接两台电脑。') }}</p>
       </div>
     </div>
     <SettingsLock v-if="state.running" :busy="busy" @stop="emit('action', { type: 'stop' })" />
@@ -171,9 +170,18 @@ async function connectDevices() {
           <div class="pairing-secret">
             <span class="field-label">{{ t('6 位短配对码（推荐）') }}</span>
             <div class="short-pin-row">
-              <strong :class="['short-pin-code', { expired: shortPinSecondsLeft <= 0 }]">{{
-                state.preview ? '482 917' : shortPinFormatted
-              }}</strong>
+              <div
+                :class="['rd-digit-cells', 'short-pin-code', { expired: shortPinSecondsLeft <= 0 }]"
+                :aria-label="state.preview ? '482 917' : shortPinFormatted"
+              >
+                <template
+                  v-for="(ch, idx) in (state.preview ? '482917' : shortPinFormatted.replace(/\s+/g, '')).split('')"
+                  :key="idx"
+                >
+                  <span v-if="idx === 3" class="rd-digit-sep" aria-hidden="true"></span>
+                  <span class="rd-digit-cell">{{ ch }}</span>
+                </template>
+              </div>
               <span v-if="!state.preview" class="badge neutral">{{ shortPinCountdown }}</span>
             </div>
             <div>

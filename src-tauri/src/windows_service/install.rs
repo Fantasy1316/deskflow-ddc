@@ -148,6 +148,9 @@ pub async fn manage(resources: std::path::PathBuf, remove: bool) -> Result<()> {
         .as_ref()
         .and_then(|p| p.parent())
         .map(Path::to_path_buf);
+    let error_file =
+        std::env::temp_dir().join(format!("ddc-svc-err-{}.txt", uuid::Uuid::new_v4()));
+    let error_file_for_child = error_file.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<()> {
         let mode = if remove {
             "--remove-windows-service"
@@ -158,6 +161,7 @@ pub async fn manage(resources: std::path::PathBuf, remove: bool) -> Result<()> {
         if let Some(source) = &source {
             args.push_str(&format!(" \"{}\"", source.display()));
         }
+        args.push_str(&format!(" --error-file \"{}\"", error_file_for_child.display()));
         let exe = wide(std::env::current_exe()?);
         let params = wide(args);
         let verb = wide("runas");
@@ -174,14 +178,23 @@ pub async fn manage(resources: std::path::PathBuf, remove: bool) -> Result<()> {
             check((WaitForSingleObject(process.0, 180_000) == WAIT_OBJECT_0) as i32)?;
             let mut code = 1;
             check(GetExitCodeProcess(process.0, &mut code))?;
-            ensure!(
-                code == 0,
-                "后台服务安装/移除失败（{code}），请检查服务目录权限及其他共享实例"
-            );
+            if code != 0 {
+                let detail = std::fs::read_to_string(&error_file_for_child)
+                    .ok()
+                    .map(|s| s.trim().chars().take(400).collect::<String>())
+                    .filter(|s| !s.is_empty());
+                if let Some(detail) = detail {
+                    anyhow::bail!("后台服务安装/移除失败（{code}）：{detail}");
+                }
+                anyhow::bail!(
+                    "后台服务安装/移除失败（{code}），请检查服务目录权限及其他共享实例"
+                );
+            }
         }
         Ok(())
     })
     .await?;
+    let _ = std::fs::remove_file(&error_file);
     // Best-effort removal of the verified temporary runtime, never user data.
     if let Some(binary) = binary {
         if let Some(root) = binary.ancestors().find(|p| {
@@ -215,6 +228,22 @@ fn stop(s: &Service) -> Result<()> {
         std::thread::sleep(Duration::from_millis(100));
     }
 }
+fn remove_dir_with_retry(path: &Path) -> Result<()> {
+    let mut last_err = None;
+    for attempt in 0..8 {
+        match std::fs::remove_dir_all(path) {
+            Ok(()) => return Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => {
+                last_err = Some(err);
+                if attempt < 7 {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap().into())
+}
 pub fn elevated(sid: &str, source: Option<&Path>) -> Result<()> {
     let name = service_name(sid)?;
     let root = install_root(sid)?;
@@ -234,7 +263,7 @@ pub fn elevated(sid: &str, source: Option<&Path>) -> Result<()> {
             }
         }
         if root.exists() {
-            std::fs::remove_dir_all(root)?;
+            remove_dir_with_retry(&root).context("移除旧服务目录失败")?;
         }
         return Ok(());
     }
@@ -327,12 +356,16 @@ pub fn elevated(sid: &str, source: Option<&Path>) -> Result<()> {
                 d.0,
             ))?;
         }
-        // The old service has stopped; retain only the newly activated runtime.
-        for item in std::fs::read_dir(&root)? {
-            let item = item?;
-            if item.file_name().to_string_lossy().starts_with("build-") && item.path() != payload {
-                no_links(&item.path())?;
-                std::fs::remove_dir_all(item.path())?;
+        // The old service has stopped; best-effort cleanup of superseded builds
+        // so a brief Windows file lock never fails an already-activated update.
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for item in entries.flatten() {
+                if item.file_name().to_string_lossy().starts_with("build-")
+                    && item.path() != payload
+                    && no_links(&item.path()).is_ok()
+                {
+                    let _ = remove_dir_with_retry(&item.path());
+                }
             }
         }
         Ok(())

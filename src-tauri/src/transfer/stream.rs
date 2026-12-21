@@ -7,9 +7,10 @@ use super::{
     Offer, Record,
 };
 use anyhow::{ensure, Context, Result};
+use ring::digest::{Context as Sha256Context, SHA256};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
+    io::{Read as _, Seek as _, SeekFrom, Write as _},
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
@@ -19,6 +20,10 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
 };
 use tokio_util::sync::CancellationToken;
+
+const PIPELINE_DEPTH: usize = 4;
+const BATCH_FSYNC_MIN_FILE_BYTES: u64 = 1024 * 1024;
+const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 pub type Progress = Arc<dyn Fn(u64, String) + Send + Sync>;
 pub type Committed = Arc<dyn Fn(PathBuf) + Send + Sync>;
@@ -42,9 +47,12 @@ async fn prefix(
     cancel: &CancellationToken,
     w: &mut Wire,
     source: bool,
-) -> Result<Sha256> {
+) -> Result<Sha256Context> {
+    let mut h = Sha256Context::new(&SHA256);
+    if len == 0 {
+        return Ok(h);
+    }
     let mut last_ping = std::time::Instant::now();
-    let mut h = Sha256::new();
     let mut left = len;
     let mut buffer = vec![0; CHUNK];
     while left > 0 {
@@ -61,7 +69,6 @@ async fn prefix(
         let hashing = Instant::now();
         h.update(&buffer[..n]);
         metrics::elapsed(&w.metrics.hash, hashing);
-        tokio::task::yield_now().await;
         left -= n as u64;
         if last_ping.elapsed() >= std::time::Duration::from_secs(1) {
             w.send(&[]).await?;
@@ -106,38 +113,104 @@ pub async fn send(
         let mut file = File::open(&source.source)
             .await
             .context(manifest::SourceFailure)?;
-        let mut hash = prefix(&mut file, resume.offset, cancel, w, true).await?;
-        let same = hex::encode(hash.clone().finalize()) == resume.hash;
-        w.json(&same).await?;
-        let offset = if same {
-            resume.offset
+        let (offset, mut hash) = if resume.offset == 0 {
+            let same = resume.hash == EMPTY_SHA256;
+            w.json(&same).await?;
+            (0, Sha256Context::new(&SHA256))
         } else {
-            file = File::open(&source.source)
-                .await
-                .context(manifest::SourceFailure)?;
-            hash = Sha256::new();
-            0
+            let hash = prefix(&mut file, resume.offset, cancel, w, true).await?;
+            let same = hex::encode(hash.clone().finish().as_ref()) == resume.hash;
+            w.json(&same).await?;
+            if same {
+                (resume.offset, hash)
+            } else {
+                file = File::open(&source.source)
+                    .await
+                    .context(manifest::SourceFailure)?;
+                (0, Sha256Context::new(&SHA256))
+            }
         };
         progress(done + offset, e.path.clone());
-        let mut left = e.size - offset;
-        let mut buffer = vec![0; SEND_CHUNK];
-        while left > 0 {
-            ensure!(!cancel.is_cancelled(), "传输已暂停");
-            let n = left.min(SEND_CHUNK as u64) as usize;
+        let left = e.size - offset;
+        let final_hash = if left == 0 {
+            hex::encode(hash.finish().as_ref())
+        } else if left <= SEND_CHUNK as u64 {
+            let n = left as usize;
+            let mut buffer = vec![0; n];
             let io = Instant::now();
-            file.read_exact(&mut buffer[..n])
+            file.read_exact(&mut buffer)
                 .await
                 .context(manifest::SourceFailure)?;
             metrics::elapsed(&w.metrics.file_read, io);
             let hashing = Instant::now();
-            hash.update(&buffer[..n]);
+            hash.update(&buffer);
             metrics::elapsed(&w.metrics.hash, hashing);
-            w.send(&buffer[..n]).await?;
-            left -= n as u64;
-            progress(done + e.size - left, e.path.clone());
-        }
+            w.send(&buffer).await?;
+            progress(done + e.size, e.path.clone());
+            hex::encode(hash.finish().as_ref())
+        } else {
+            drop(file);
+            let src_path = source.source.clone();
+            let read_metrics = w.metrics.clone();
+            let cancel_reader = cancel.clone();
+            let (chunk_tx, mut chunk_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(PIPELINE_DEPTH);
+            let (pool_tx, mut pool_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(PIPELINE_DEPTH);
+            for _ in 0..PIPELINE_DEPTH {
+                let _ = pool_tx.try_send(Vec::with_capacity(SEND_CHUNK));
+            }
+            let reader = tokio::task::spawn_blocking(move || -> Result<String> {
+                let mut f = std::fs::File::open(&src_path).context(manifest::SourceFailure)?;
+                if offset > 0 {
+                    f.seek(SeekFrom::Start(offset))
+                        .context(manifest::SourceFailure)?;
+                }
+                let mut remaining = left;
+                while remaining > 0 {
+                    ensure!(!cancel_reader.is_cancelled(), "传输已暂停");
+                    let Some(mut buf) = pool_rx.blocking_recv() else {
+                        break;
+                    };
+                    let n = remaining.min(SEND_CHUNK as u64) as usize;
+                    buf.resize(n, 0);
+                    let io = Instant::now();
+                    f.read_exact(&mut buf).context(manifest::SourceFailure)?;
+                    metrics::elapsed(&read_metrics.file_read, io);
+                    let hashing = Instant::now();
+                    hash.update(&buf);
+                    metrics::elapsed(&read_metrics.hash, hashing);
+                    remaining -= n as u64;
+                    if chunk_tx.blocking_send(buf).is_err() {
+                        break;
+                    }
+                }
+                Ok(hex::encode(hash.finish().as_ref()))
+            });
+            let mut sent_in_file = offset;
+            let mut send_err: Option<anyhow::Error> = None;
+            while let Some(buf) = chunk_rx.recv().await {
+                if cancel.is_cancelled() {
+                    send_err = Some(anyhow::anyhow!("传输已暂停"));
+                    break;
+                }
+                let n = buf.len() as u64;
+                if let Err(err) = w.send(&buf).await {
+                    send_err = Some(err);
+                    break;
+                }
+                sent_in_file += n;
+                progress(done + sent_in_file, e.path.clone());
+                let _ = pool_tx.try_send(buf);
+            }
+            drop(chunk_rx);
+            drop(pool_tx);
+            let reader_result = reader.await?;
+            if let Some(err) = send_err {
+                return Err(err);
+            }
+            reader_result?
+        };
         manifest::unchanged(source).context(manifest::SourceFailure)?;
-        w.json(&hex::encode(hash.finalize())).await?;
+        w.json(&final_hash).await?;
         ensure!(
             w.read_json::<String>().await? == "verified",
             "文件完整性确认失败"
@@ -312,7 +385,10 @@ pub async fn receive(
         "接收磁盘空间不足，请释放空间后继续"
     );
     w.json(&"ready").await?;
+    let total_files = entries.iter().filter(|e| !e.directory).count();
+    let mut files_done = 0usize;
     let mut done = 0u64;
+    let mut small_rx_buf = Vec::with_capacity(CHUNK + 16);
     for e in &entries {
         let path = tree.join(&e.path);
         // Check every ancestor so a replaced cache symlink cannot escape staging.
@@ -326,56 +402,150 @@ pub async fn receive(
             real_directory(&path)?;
             continue;
         }
+        files_done += 1;
         manifest::regular(&path)?;
         let mut file = OpenOptions::new()
             .read(true)
             .write(true)
             .open(&path)
             .await?;
-        let offset = file.metadata().await?.len();
-        ensure!(offset <= e.size, "续传缓存大小异常");
-        let mut hash = prefix(&mut file, offset, cancel, w, false).await?;
-        w.json(&Resume {
-            offset,
-            hash: hex::encode(hash.clone().finalize()),
-        })
-        .await?;
-        let offset = if w.read_json::<bool>().await? {
-            offset
+        let existing_offset = file.metadata().await?.len();
+        ensure!(existing_offset <= e.size, "续传缓存大小异常");
+        let (offset, mut hash) = if existing_offset == 0 {
+            w.json(&Resume {
+                offset: 0,
+                hash: EMPTY_SHA256.to_owned(),
+            })
+            .await?;
+            let _ = w.read_json::<bool>().await?;
+            (0, Sha256Context::new(&SHA256))
         } else {
-            file.set_len(0).await?;
-            use tokio::io::AsyncSeekExt;
-            file.rewind().await?;
-            hash = Sha256::new();
-            0
+            let hash = prefix(&mut file, existing_offset, cancel, w, false).await?;
+            w.json(&Resume {
+                offset: existing_offset,
+                hash: hex::encode(hash.clone().finish().as_ref()),
+            })
+            .await?;
+            if w.read_json::<bool>().await? {
+                (existing_offset, hash)
+            } else {
+                file.set_len(0).await?;
+                use tokio::io::AsyncSeekExt;
+                file.rewind().await?;
+                (0, Sha256Context::new(&SHA256))
+            }
         };
-        let mut left = e.size - offset;
+        let left = e.size - offset;
+        let should_fsync = delivery.fsync
+            && (e.size >= BATCH_FSYNC_MIN_FILE_BYTES
+                || total_files <= 4
+                || files_done == total_files);
         progress(done + offset, e.path.clone());
-        while left > 0 {
-            let data = w.receive().await?;
-            ensure!(
-                !data.is_empty() && data.len() as u64 <= left && data.len() <= CHUNK,
-                "文件数据大小无效"
-            );
-            let io = Instant::now();
-            file.write_all(&data).await?;
-            metrics::elapsed(&w.metrics.file_write, io);
-            let hashing = Instant::now();
-            hash.update(&data);
-            metrics::elapsed(&w.metrics.hash, hashing);
-            left -= data.len() as u64;
-            progress(done + e.size - left, e.path.clone());
-        }
+        let computed_hash = if left == 0 {
+            if should_fsync {
+                let sync = Instant::now();
+                file.sync_all().await?;
+                metrics::elapsed(&w.metrics.sync, sync);
+            }
+            hex::encode(hash.finish().as_ref())
+        } else if left <= CHUNK as u64 {
+            let mut remaining = left;
+            while remaining > 0 {
+                w.receive_into(&mut small_rx_buf).await?;
+                ensure!(
+                    !small_rx_buf.is_empty()
+                        && small_rx_buf.len() as u64 <= remaining
+                        && small_rx_buf.len() <= CHUNK,
+                    "文件数据大小无效"
+                );
+                let io = Instant::now();
+                file.write_all(&small_rx_buf).await?;
+                metrics::elapsed(&w.metrics.file_write, io);
+                let hashing = Instant::now();
+                hash.update(&small_rx_buf);
+                metrics::elapsed(&w.metrics.hash, hashing);
+                remaining -= small_rx_buf.len() as u64;
+                progress(done + e.size - remaining, e.path.clone());
+            }
+            if should_fsync {
+                let sync = Instant::now();
+                file.sync_all().await?;
+                metrics::elapsed(&w.metrics.sync, sync);
+            }
+            hex::encode(hash.finish().as_ref())
+        } else {
+            drop(file);
+            let dst_path = path.clone();
+            let write_metrics = w.metrics.clone();
+            let writer_progress = progress.clone();
+            let writer_path = e.path.clone();
+            let (chunk_tx, mut chunk_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(PIPELINE_DEPTH);
+            let (pool_tx, mut pool_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(PIPELINE_DEPTH);
+            for _ in 0..PIPELINE_DEPTH {
+                let _ = pool_tx.try_send(Vec::with_capacity(CHUNK + 16));
+            }
+            let writer = tokio::task::spawn_blocking(move || -> Result<String> {
+                let mut f = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&dst_path)?;
+                if offset > 0 {
+                    f.seek(SeekFrom::Start(offset))?;
+                }
+                let mut written = offset;
+                while let Some(buf) = chunk_rx.blocking_recv() {
+                    let io = Instant::now();
+                    f.write_all(&buf)?;
+                    metrics::elapsed(&write_metrics.file_write, io);
+                    let hashing = Instant::now();
+                    hash.update(&buf);
+                    metrics::elapsed(&write_metrics.hash, hashing);
+                    written += buf.len() as u64;
+                    writer_progress(done + written, writer_path.clone());
+                    let _ = pool_tx.try_send(buf);
+                }
+                if should_fsync {
+                    let sync = Instant::now();
+                    f.sync_all()?;
+                    metrics::elapsed(&write_metrics.sync, sync);
+                }
+                Ok(hex::encode(hash.finish().as_ref()))
+            });
+            let mut remaining = left;
+            let mut recv_err: Option<anyhow::Error> = None;
+            while remaining > 0 {
+                let mut buf = match pool_rx.recv().await {
+                    Some(b) => b,
+                    None => break,
+                };
+                if let Err(err) = w.receive_into(&mut buf).await {
+                    recv_err = Some(err);
+                    break;
+                }
+                if buf.is_empty() || buf.len() as u64 > remaining || buf.len() > CHUNK {
+                    recv_err = Some(anyhow::anyhow!("文件数据大小无效"));
+                    break;
+                }
+                let n = buf.len() as u64;
+                if chunk_tx.send(buf).await.is_err() {
+                    break;
+                }
+                remaining -= n;
+            }
+            drop(chunk_tx);
+            drop(pool_rx);
+            let writer_result = writer.await?;
+            if let Some(err) = recv_err {
+                return Err(err);
+            }
+            writer_result?
+        };
         let expected: String = w.read_json().await?;
-        if expected != hex::encode(hash.finalize()) {
-            file.set_len(0).await?;
-            file.sync_all().await?;
+        if expected != computed_hash {
+            let f = OpenOptions::new().write(true).open(&path).await?;
+            f.set_len(0).await?;
+            f.sync_all().await?;
             anyhow::bail!("文件 SHA-256 校验失败：{}", e.path);
-        }
-        if delivery.fsync {
-            let sync = Instant::now();
-            file.sync_all().await?;
-            metrics::elapsed(&w.metrics.sync, sync);
         }
         w.json(&"verified").await?;
         done += e.size;

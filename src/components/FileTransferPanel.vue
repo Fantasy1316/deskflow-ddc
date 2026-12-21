@@ -30,8 +30,7 @@ const protectingInput = computed(
   <section>
     <div class="page-heading">
       <div>
-        <h1>{{ t('文件与目录，直接送达。') }}</h1>
-        <p>{{ t('两端配对连接后选择内容，对端确认保存位置后开始接收。') }}</p>
+        <h1>{{ t('文件传输') }}</h1>
       </div>
     </div>
     <div class="panel transfer-intro">

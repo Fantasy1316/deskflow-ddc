@@ -48,8 +48,14 @@ pub fn run_if_requested() -> Option<i32> {
         let sid = args.get(2).context("缺少服务账户")?;
         ensure!(valid_sid(sid), "服务账户无效");
         if mode != "--windows-service" {
+            let (base_args, error_file) = match args.len() {
+                n if n >= 2 && args[n - 2] == "--error-file" => {
+                    (&args[..n - 2], Some(std::path::Path::new(&args[n - 1])))
+                }
+                _ => (args.as_slice(), None),
+            };
             ensure!(
-                args.len()
+                base_args.len()
                     == if mode == "--install-windows-service" {
                         4
                     } else {
@@ -57,7 +63,11 @@ pub fn run_if_requested() -> Option<i32> {
                     },
                 "无效安装参数"
             );
-            return super::install::elevated(sid, args.get(3).map(std::path::Path::new));
+            let res = super::install::elevated(sid, base_args.get(3).map(std::path::Path::new));
+            if let (Err(err), Some(path)) = (&res, error_file) {
+                let _ = std::fs::write(path, format!("{err:#}"));
+            }
+            return res;
         }
         ensure!(args.len() == 3, "无效服务参数");
         OWNER

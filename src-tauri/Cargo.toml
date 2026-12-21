@@ -32,6 +32,7 @@ tokio-util = { version = "0.7", features = ["codec", "rt"] }
 futures-util = { version = "0.3", features = ["sink"] }
 aes-gcm = "0.10"
 hkdf = "0.12"
+ring = "0.17"
 sha2 = "0.10"
 rand = "0.8"
 base64 = "0.22"

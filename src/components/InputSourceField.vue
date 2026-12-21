@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
+import AppSelect from './AppSelect.vue'
 import { inputPresets } from '../shared/ddc'
 import type { InputProtocol } from '../shared/types'
 import { t } from '../i18n'
@@ -26,10 +27,17 @@ const choice = computed(() =>
       ? ''
       : String(props.modelValue),
 )
-function choose(event: Event) {
-  const choice = (event.target as HTMLSelectElement).value
-  custom.value = choice === 'custom'
-  if (choice !== 'custom') emit('update:modelValue', choice === '' ? null : Number(choice))
+const choiceOptions = computed(() => [
+  ...presets.value.map((preset) => ({
+    value: String(preset.value),
+    label: t('{name}（参考值 {value}）', { name: preset.name, value: preset.value }),
+  })),
+  { value: 'custom', label: t('自定义数值') },
+])
+function choose(nextChoice: string) {
+  custom.value = nextChoice === 'custom'
+  if (nextChoice !== 'custom')
+    emit('update:modelValue', nextChoice === '' ? null : Number(nextChoice))
 }
 function update(event: Event) {
   const raw = (event.target as HTMLInputElement).value
@@ -37,16 +45,17 @@ function update(event: Event) {
 }
 </script>
 <template>
-  <label class="field"
-    ><span>{{ t('{name}的接口', { name }) }}</span
-    ><select :value="choice" :disabled="disabled" @change="choose">
-      <option value="" disabled>{{ t('选择接口参考值或自定义') }}</option>
-      <option v-for="preset in presets" :key="preset.value" :value="String(preset.value)">
-        {{ t('{name}（参考值 {value}）', { name: preset.name, value: preset.value }) }}
-      </option>
-      <option value="custom">{{ t('自定义数值') }}</option>
-    </select></label
-  >
+  <div class="field">
+    <span>{{ t('{name}的接口', { name }) }}</span>
+    <AppSelect
+      :model-value="choice"
+      width="100%"
+      :disabled="disabled"
+      :placeholder="t('选择接口参考值或自定义')"
+      :options="choiceOptions"
+      @update:model-value="choose"
+    />
+  </div>
   <label v-if="choice === 'custom'" class="field"
     ><span>{{ t('{name}的输入源数值', { name }) }}</span
     ><input

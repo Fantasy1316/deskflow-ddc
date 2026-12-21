@@ -5,6 +5,7 @@ import type { ActionRunner } from '../shared/workspace'
 import { useConfigDraft } from '../composables/useConfigDraft'
 import LinuxSupport from './LinuxSupport.vue'
 import AppIcon from './AppIcon.vue'
+import AppSelect from './AppSelect.vue'
 import OperationModePicker from './OperationModePicker.vue'
 import SettingsLock from './SettingsLock.vue'
 import { t } from '../i18n'
@@ -30,6 +31,15 @@ const label = (key: string) =>
     .replace('alt', 'Alt')
     .replace('shift', 'Shift')
     .replaceAll('+', ' + ')
+const shortcutOptions = computed(() =>
+  shortcuts.value.map((shortcut) => ({
+    value: shortcut,
+    label:
+      label(shortcut) +
+      (props.state.platform === 'win32' && /\+F12$/.test(shortcut) ? t('（Windows 保留键）') : ''),
+    disabled: props.state.platform === 'win32' && /\+F12$/.test(shortcut),
+  })),
+)
 </script>
 <template>
   <LinuxSupport :state="state" :busy="busy" @action="emit('action', $event)" />
@@ -37,7 +47,6 @@ const label = (key: string) =>
     <div class="page-heading">
       <div>
         <h1>{{ t('显示器切换设置') }}</h1>
-        <p>{{ t('仅控制本机连接的显示器，不连接另一台电脑，不同步键鼠。') }}</p>
       </div>
     </div>
     <OperationModePicker :state="state" :busy="busy" :execute="execute" />
@@ -55,22 +64,15 @@ const label = (key: string) =>
           <p>{{ t('启用显示器切换后，在本机按快捷键切换两个已配置输入。') }}</p>
         </div>
       </div>
-      <label class="field"
-        ><span>{{ t('切换两个输入源') }}</span
-        ><select v-model="draft.shortcut" :disabled="locked">
-          <option
-            v-for="shortcut in shortcuts"
-            :key="shortcut"
-            :value="shortcut"
-            :disabled="state.platform === 'win32' && /\+F12$/.test(shortcut)"
-          >
-            {{ label(shortcut)
-            }}{{
-              state.platform === 'win32' && /\+F12$/.test(shortcut) ? t('（Windows 保留键）') : ''
-            }}
-          </option>
-        </select></label
-      >
+      <div class="field">
+        <span>{{ t('切换两个输入源') }}</span>
+        <AppSelect
+          v-model="draft.shortcut"
+          width="100%"
+          :disabled="locked"
+          :options="shortcutOptions"
+        />
+      </div>
       <p class="hint">
         {{ t('Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。若当前输入读不到，将按最近发送的指令交替；首次默认切到另一输入。显示器实体按键改变画面后，软件记录可能与实际画面不同，可先用明确目标的按钮校正。') }}
       </p>

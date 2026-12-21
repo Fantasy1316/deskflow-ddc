@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import HelpTip from './HelpTip.vue'
+import AppSelect from './AppSelect.vue'
 import { outputChoiceLabel, outputUnavailableReason } from '../shared/output-selection'
 import type { Action, Config, Snapshot } from '../shared/types'
 import { t } from '../i18n'
@@ -13,6 +14,16 @@ const selected = computed(() => outputs.value.find((screen) => screen.id === out
 const check = computed(() =>
   props.state.outputCheck?.id === output.value && !props.dirty ? props.state.outputCheck : null,
 )
+const outputOptions = computed(() => [
+  ...(output.value && !selected.value
+    ? [{ value: output.value, label: t('已保存的输出（当前未扫描到）') }]
+    : []),
+  ...outputs.value.map((screen) => ({
+    value: screen.id,
+    label: outputChoiceLabel(props.state, screen),
+    disabled: !!outputUnavailableReason(props.state, screen),
+  })),
+])
 </script>
 
 <template>
@@ -66,24 +77,50 @@ const check = computed(() =>
         </h2>
       </div>
     </div>
-    <label class="field">
-      <span>{{ t('如何切换共用显示器') }}</span>
-      <select v-model="method" :disabled="locked">
-        <option value="ddc">{{ t('DDC/CI 输入源切换（默认）') }}</option>
-        <option
-          value="signal"
-          :disabled="state.platform === 'linux' || state.config.mode !== 'sharing'"
-        >
-          {{ t('Signal Switch 信号切屏') }}
-        </option>
-        <option
-          value="peer-ddc"
-          :disabled="state.config.mode !== 'sharing'"
-        >
-          {{ t('由对端代理 DDC 切屏') }}
-        </option>
-      </select>
-    </label>
+    <div class="rd-mode-grid" role="radiogroup" :aria-label="t('如何切换共用显示器')">
+      <button
+        type="button"
+        role="radio"
+        :aria-checked="method === 'ddc'"
+        :disabled="locked"
+        :class="['rd-mode-card', { active: method === 'ddc' }]"
+        @click="method = 'ddc'"
+      >
+        <div class="rd-mode-head">
+          <span class="rd-mode-name">{{ t('DDC/CI 输入源切换（默认）') }}</span>
+          <span class="rd-mode-speed">~2s</span>
+        </div>
+        <span class="rd-mode-desc">{{ t('直发硬件指令切换输入源，最快且不打乱窗口布局。') }}</span>
+      </button>
+      <button
+        type="button"
+        role="radio"
+        :aria-checked="method === 'peer-ddc'"
+        :disabled="locked || state.config.mode !== 'sharing'"
+        :class="['rd-mode-card', { active: method === 'peer-ddc' }]"
+        @click="method = 'peer-ddc'"
+      >
+        <div class="rd-mode-head">
+          <span class="rd-mode-name">{{ t('由对端代理 DDC 切屏') }}</span>
+          <span class="rd-mode-speed">~2s</span>
+        </div>
+        <span class="rd-mode-desc">{{ t('本机免配显示器，联网后委托支持 DDC 的对端执行切屏。') }}</span>
+      </button>
+      <button
+        type="button"
+        role="radio"
+        :aria-checked="method === 'signal'"
+        :disabled="locked || state.platform === 'linux' || state.config.mode !== 'sharing'"
+        :class="['rd-mode-card', { active: method === 'signal' }]"
+        @click="method = 'signal'"
+      >
+        <div class="rd-mode-head">
+          <span class="rd-mode-name">{{ t('Signal Switch 信号切屏') }}</span>
+          <span class="rd-mode-speed">4-8s</span>
+        </div>
+        <span class="rd-mode-desc">{{ t('断开输出触发显示器自动选源，适合不支持 DDC 的接口。') }}</span>
+      </button>
+    </div>
     <template v-if="method === 'peer-ddc'">
       <p class="hint" role="status">
         {{ t('已就绪，连接后由支持 DDC 的对端执行切屏') }}
@@ -93,21 +130,16 @@ const check = computed(() =>
       <p class="hint" role="note">
         {{ t('需先在显示器菜单开启自动选择输入源，扫描并选择本机外接输出后保存即可。') }}
       </p>
-      <label class="field">
+      <div class="field">
         <span>{{ t('允许断开的本机共用显示输出') }}</span>
-        <select v-model="output" :disabled="locked">
-          <option value="" disabled>{{ t('扫描并选择本机共用外接输出') }}</option>
-          <option v-if="output && !selected" :value="output">{{ t('已保存的输出（当前未扫描到）') }}</option>
-          <option
-            v-for="screen in outputs"
-            :key="screen.id"
-            :value="screen.id"
-            :disabled="!!outputUnavailableReason(state, screen)"
-          >
-            {{ outputChoiceLabel(state, screen) }}
-          </option>
-        </select>
-      </label>
+        <AppSelect
+          v-model="output"
+          width="100%"
+          :disabled="locked"
+          :placeholder="t('扫描并选择本机共用外接输出')"
+          :options="outputOptions"
+        />
+      </div>
       <p v-if="selected && outputUnavailableReason(state, selected)" class="validation-error">
         {{ outputUnavailableReason(state, selected) }}
       </p>

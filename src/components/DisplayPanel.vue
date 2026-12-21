@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { outputUnavailableReason } from '../shared/output-selection'
 import { findSingleAvailableOutput } from '../shared/display-guidance'
 import AppIcon from './AppIcon.vue'
+import AppSelect from './AppSelect.vue'
 import InputSourceField from './InputSourceField.vue'
 import DisplayTestStep from './DisplayTestStep.vue'
 import SettingsLock from './SettingsLock.vue'
@@ -64,6 +65,19 @@ watch(
   { immediate: true },
 )
 const selected = computed(() => props.state.monitors.find((m) => m.id === draft.displayId))
+const monitorOptions = computed(() => [
+  ...(draft.displayId && !selected.value
+    ? [{ value: draft.displayId, label: t('已保存的显示器（当前未扫描到）') }]
+    : []),
+  ...props.state.monitors.map((monitor, index) => ({
+    value: monitor.id,
+    label:
+      monitor.name +
+      (props.state.monitors.filter((m) => m.name === monitor.name).length > 1
+        ? t(' · 设备 {index}', { index: index + 1 })
+        : ''),
+  })),
+])
 const peerName = computed(() =>
   displayOnly.value ? t('另一输入设备') : props.state.peer?.name || t('另一台电脑'),
 )
@@ -84,15 +98,6 @@ const testReason = computed(() =>
     <div class="page-heading">
       <div>
         <h1>{{ t('显示器与输入') }}</h1>
-        <p>
-          {{
-            draft.displayMethod === 'peer-ddc'
-              ? t('本机免配显示器，连接后将由支持 DDC 的对端统一执行双向切屏。')
-              : draft.displayMethod === 'signal'
-                ? t('选择切屏方式、扫描并选择共用输出，最后一次保存；自动选源需两端配合。')
-                : t('先确认显示器，再设置输入源，最后验证两个方向的实际画面。')
-          }}
-        </p>
       </div>
       <button
         v-if="draft.displayMethod !== 'peer-ddc'"
@@ -136,27 +141,17 @@ const testReason = computed(() =>
               {{ t('请确认外接屏已连接并开机，在显示器菜单开启 DDC/CI；转接坞、线缆和连接方式也会影响检测。') }}
             </p>
           </div>
-          <label class="field"
-            ><span>{{ t('本机连接的共享显示器') }}</span
-            ><select v-model="draft.displayId" :disabled="locked" @change="selectDisplay">
-              <option value="" disabled>{{ t('请选择显示器') }}</option>
-              <option v-if="draft.displayId && !selected" :value="draft.displayId">
-                {{ t('已保存的显示器（当前未扫描到）') }}
-              </option>
-              <option
-                v-for="(monitor, index) in state.monitors"
-                :key="monitor.id"
-                :value="monitor.id"
-              >
-                {{ monitor.name
-                }}{{
-                  state.monitors.filter((m) => m.name === monitor.name).length > 1
-                    ? t(' · 设备 {index}', { index: index + 1 })
-                    : ''
-                }}
-              </option>
-            </select></label
-          >
+          <div class="field">
+            <span>{{ t('本机连接的共享显示器') }}</span>
+            <AppSelect
+              v-model="draft.displayId"
+              width="100%"
+              :disabled="locked"
+              :placeholder="t('请选择显示器')"
+              :options="monitorOptions"
+              @update:model-value="selectDisplay()"
+            />
+          </div>
           <div v-if="selected" class="display-capabilities">
             <span class="badge success">{{ t('已发现显示器') }}</span
             ><span class="badge neutral">{{
