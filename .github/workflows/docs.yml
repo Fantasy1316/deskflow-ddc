@@ -35,7 +35,7 @@ jobs:
           cache-dependency-path: website/pnpm-lock.yaml
       - name: Install website dependencies
         working-directory: website
-        run: pnpm install --ignore-workspace
+        run: pnpm install --frozen-lockfile
       - name: Build VitePress site
         working-directory: website
         run: pnpm build
