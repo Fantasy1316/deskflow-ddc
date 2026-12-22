@@ -1,5 +1,19 @@
 # 更新记录
 
+## 0.5.0
+
+- **全新控制中心 UI（React 19 + Tailwind v4 + Radix UI）**：全量重构桌面端界面并更换全新应用图标，支持沉浸式无边框标题栏（macOS 原生 Overlay / Windows 自定义控制栏）、浅色/深色主题、实时设备拓扑与快捷控制卡片，以及完整中英文双语本地化（含托盘菜单、剪贴板浮条、运行日志与报错提示）。
+- **单端代理 DDC 切屏（Peer DDC Proxy）与混合切屏闭环**：支持两端独立选择 `DDC/CI`、`由对端代理 DDC 切屏` 或 `Signal Switch 信号切屏`；不支持 DDC 的一端可免配本机显示器并委托支持 DDC 的对端执行双向切屏，支持切屏回弹自动校准，并在控制中心提供一键升级与失败一键回退引导。
+- **全平台 MCCS Capabilities 探测与 Intel Mac 能力补齐**：Apple Silicon Mac、Intel Mac、Windows 与 Linux 均支持探测显示器固件声明的输入源列表并一键点选；同时为 Intel Mac 补齐原生 Signal Switch 信号切屏能力。
+- **6 位数字短配对码**：首次配对支持 6 位临时数字短码（3 分钟有效、连续输错 5 次自动作废重生成），握手验证后自动下发 256 位长期密钥，100% 兼容旧版 `SB1-` 完整密钥。
+- **应用内签名自动更新**：支持在「关于 → 检查更新」中一键检查、下载、校验签名并重启更新。
+- **局域网文件传输性能加速**：文件加密流切换至 `ring` AES-256-GCM 硬件加速并复用接收缓冲，配置 `DSCP CS1` / macOS `NET_SERVICE_TYPE_BK` 后台优先级与 256 KiB 发送缓冲上限，避免传输大文件时影响键鼠流畅度；规范化 Windows `\\?\` 路径显示，并在文件传输页提供紧凑已完成记录与「全部清除」按钮。
+- **稳定性与系统兼容性修复**：
+  - 修复 macOS `deskflow-core` 因 `QSharedMemory` 耗尽导致 `exit status: 5` 反复断连重连的问题（[#10](https://github.com/Fantasy1316/deskflow-ddc/issues/10)），启动参数新增 `--new-instance`。
+  - 修复 Windows 安全桌面后台服务在 Microsoft Remote Desktop（RDP）连接/断开/锁屏后会话失效的问题（[#11](https://github.com/Fantasy1316/deskflow-ddc/issues/11)），支持自动跟随活动控制台会话重启引擎，并增强提权安装/卸载错误回传与旧目录重试清理。
+- **官方中英文文档站与显示器兼容性清单**：新增基于 VitePress 的双语官网（含交互式混合切屏演示、使用指南、FAQ 与 SEO）及 `docs/COMPATIBILITY.md` 社区兼容性清单。
+- 完整共享两端请同时升级至 0.5.0，保留现有配置、配对和登录启动设置；使用 Windows 安全桌面服务时需同步更新服务。内置 Deskflow 版本仍为 1.27.0，Ubuntu 包继续标注 **Beta**。
+
 ## 0.4.0
 
 - **跨端文件复制粘贴**：支持在 macOS 与 Windows 之间通过系统剪贴板直接复制并粘贴文件与目录（`Cmd/Ctrl+C` → 跨屏 → `Cmd/Ctrl+V`），复用独立加密流式传输通道；大文件提供原生同步进度浮条（macOS 菜单栏状态 / Windows 原生圆角浮条），并支持在系统托盘一键取消正在进行的剪贴板文件同步。

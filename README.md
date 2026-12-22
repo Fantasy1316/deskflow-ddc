@@ -165,7 +165,7 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.4.0-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.5.0-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 

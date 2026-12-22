@@ -147,7 +147,7 @@ Targets Ubuntu 24.04 `x86_64` / `ARM64` under **X11** (Wayland/XWayland full sha
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.4.0-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.5.0-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 
