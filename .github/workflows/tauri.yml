@@ -125,7 +125,8 @@ jobs:
         shell: pwsh
         run: |
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            pnpm build:tauri --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Encoding utf8NoBOM -Path tauri.updater.conf.json
+            pnpm build:tauri --bundles ${{ matrix.bundle }} --config tauri.updater.conf.json
           } else {
             pnpm build:tauri --bundles ${{ matrix.bundle }}
           }
