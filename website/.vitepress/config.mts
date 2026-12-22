@@ -102,7 +102,7 @@ export default defineConfig({
   },
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: `${BASE_PATH}logo.png` }],
-    ['meta', { name: 'theme-color', content: '#255d47' }],
+    ['meta', { name: 'theme-color', content: '#1a1b1f' }],
     ['meta', { name: 'robots', content: 'index, follow' }],
   ],
   transformHead({ pageData }) {

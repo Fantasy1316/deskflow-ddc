@@ -5,14 +5,14 @@
   <p>用内置 Deskflow 共享键鼠、剪贴板与文件，用 DDC/CI 一键切换显示器输入源。</p>
   <p>
     <a href="https://github.com/Fantasy1316/deskflow-ddc/releases/latest">
-      <img src="https://img.shields.io/github/v/release/Fantasy1316/deskflow-ddc?style=flat-square&color=2d5a43" alt="Latest Release" />
+      <img src="https://img.shields.io/github/v/release/Fantasy1316/deskflow-ddc?style=flat-square&color=1a1b1f" alt="Latest Release" />
     </a>
     <a href="https://github.com/Fantasy1316/deskflow-ddc/releases">
-      <img src="https://img.shields.io/github/downloads/Fantasy1316/deskflow-ddc/total?style=flat-square&color=3b6b52" alt="Downloads" />
+      <img src="https://img.shields.io/github/downloads/Fantasy1316/deskflow-ddc/total?style=flat-square&color=16a34a" alt="Downloads" />
     </a>
-    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu%20Beta-4a6b5a?style=flat-square" alt="Platforms" />
+    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu%20Beta-4e4d4a?style=flat-square" alt="Platforms" />
     <a href="LICENSE">
-      <img src="https://img.shields.io/badge/license-MIT-5b7a69?style=flat-square" alt="MIT License" />
+      <img src="https://img.shields.io/badge/license-MIT-787774?style=flat-square" alt="MIT License" />
     </a>
   </p>
   <p>
