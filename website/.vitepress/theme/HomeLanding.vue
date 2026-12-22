@@ -20,15 +20,15 @@ const copy = computed(() =>
         secondaryBtn: 'Get Started',
         shortcutLabel: 'Default switch shortcut',
         shortcutMeta: 'Switches monitor input & cursor focus together',
-        windowCaption: 'Deskflow DDC Workspace · live link latency, active input source, and peer status',
-        windowPills: ['DDC/CI 0x60 / 0xF4', 'Peer DDC Proxy', 'Auto Switch', '6-Digit Pairing'],
+        windowCaption: 'Deskflow DDC Control Center · live LAN latency, quick controls, and active source',
+        windowPills: ['DDC/CI 0x60 / 0xF4', 'Peer DDC Proxy', 'Signal Switch', '6-Digit Pairing'],
         flowHeading: 'What happens in one keypress',
         flowSub: 'Three coordinated steps keep video and input aligned instead of leaving your cursor on a blank screen.',
         steps: [
           {
             num: '01',
             title: 'Switch the monitor input',
-            body: 'Sends standard VCP 0x60 or compatible 0xF4 commands over the display cable. When one side lacks DDC, delegate switching to the DDC-capable peer (Peer DDC Proxy) or fall back to Auto Switch signal switching.',
+            body: 'Sends standard VCP 0x60 or compatible 0xF4 commands over the display cable. When one side lacks DDC, delegate switching to the DDC-capable peer (Peer DDC Proxy) or fall back to Signal Switch.',
           },
           {
             num: '02',
@@ -38,19 +38,19 @@ const copy = computed(() =>
           {
             num: '03',
             title: 'Carry clipboard and files across',
-            body: 'Copies text, images, and files between machines directly over LAN, with tray drag-and-drop transfer and pinned TLS certificate verification.',
+            body: 'Copies text, images, and files between machines directly over LAN with ring AES-256-GCM acceleration, background QoS pacing, and pinned TLS certificate verification.',
           },
         ],
         hardwareHeading: 'Built for real cables, docks, and monitor firmware',
         hybridTag: 'Hybrid & Proxy Switching · Interactive Demo',
-        hybridTitle: 'Mix DDC/CI, Peer DDC Proxy, and Auto Switch across two computers',
+        hybridTitle: 'Mix DDC/CI, Peer DDC Proxy, and Signal Switch across two computers',
         hybridBody:
-          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port or dock blocks DDC, keep DDC/CI on Windows and either delegate switching via Peer DDC Proxy (skipping local monitor setup) or enable Auto Switch signal fallback — with one-click upgrade & revert right in the workspace.',
+          'When Windows switches cleanly over DisplayPort but a Mac’s built-in HDMI port or dock blocks DDC, keep DDC/CI on Windows and either delegate switching via Peer DDC Proxy (skipping local monitor setup) or enable Signal Switch fallback — with one-click upgrade & revert right in Control Center.',
         hybridLeft: 'Windows · DP',
         hybridLeftMode: 'DDC/CI 0x60 · Input 15',
         hybridCenter: 'Shared Monitor',
         hybridRight: 'macOS · HDMI',
-        hybridRightMode: 'Auto Switch · Signal',
+        hybridRightMode: 'Signal Switch',
         activeScreenMac: 'Showing macOS · Input on macOS',
         activeScreenWin: 'Showing Windows · Input on Windows',
         demoAction: 'Simulate hotkey switch',
@@ -66,12 +66,12 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: 'Immersive native Overlay titlebar, native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, Peer DDC Proxy, and Auto Switch — no BetterDisplay required.',
+            detail: 'Redesigned Control Center with Light/Dark themes and native Overlay titlebar, native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, Peer DDC Proxy, Signal Switch, and signed in-app updates — no BetterDisplay required.',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 Installer & Portable',
-            detail: 'Frameless immersive UI, DXVA2 DDC/CI & Capabilities probe, Peer DDC Proxy, Auto Switch signal fallback, and optional Windows Service for lock screen and UAC control.',
+            detail: 'Frameless Control Center with Light/Dark themes, DXVA2 DDC/CI & Capabilities probe, Peer DDC Proxy, Signal Switch, and optional Windows Service supporting lock screen, UAC, and RDP session transitions.',
           },
           {
             name: 'Ubuntu 24.04',
@@ -106,15 +106,15 @@ const copy = computed(() =>
         secondaryBtn: '快速上手',
         shortcutLabel: '默认协同切屏快捷键',
         shortcutMeta: '同步切换显示器输入源与键鼠焦点',
-        windowCaption: 'Deskflow DDC 工作台 · 实时显示局域网延迟、键鼠归属与当前画面来源',
-        windowPills: ['DDC/CI 0x60 / 0xF4', '对端代理 DDC', 'Auto Switch 信号切屏', '6 位短码配对'],
+        windowCaption: 'Deskflow DDC 控制中心 · 实时显示局域网延迟、快捷控制与当前画面来源',
+        windowPills: ['DDC/CI 0x60 / 0xF4', '对端代理 DDC', 'Signal Switch 信号切屏', '6 位短码配对'],
         flowHeading: '按一次快捷键，背后完成三件事',
         flowSub: '画面切换与键鼠归属由同一套状态机协同，避免切完画面键盘却还留在另一台电脑。',
         steps: [
           {
             num: '01',
             title: '切换显示器输入源',
-            body: '优先通过视频线发送标准 VCP 0x60 或兼容 0xF4 指令；单端不支持 DDC 时，支持委托对端代理 DDC 切屏，或降级为 Auto Switch 信号切屏。',
+            body: '优先通过视频线发送标准 VCP 0x60 或兼容 0xF4 指令；单端不支持 DDC 时，支持委托对端代理 DDC 切屏，或降级为 Signal Switch 信号切屏。',
           },
           {
             num: '02',
@@ -124,19 +124,19 @@ const copy = computed(() =>
           {
             num: '03',
             title: '同步剪贴板与局域网文件',
-            body: '跨设备复制粘贴文字、图片与文件，支持托盘拖放点对点大文件传输；控制信道与引擎链路全程端到端加密。',
+            body: '跨设备复制粘贴文字、图片与文件，支持托盘拖放点对点大文件传输；采用 ring AES-256-GCM 硬件加速与后台流量优先级，传大文件不拖慢鼠标响应。',
           },
         ],
         hardwareHeading: '为真实线缆、扩展坞与显示器固件而设计',
         hybridTag: '混合与代理切屏 · 点击体验',
-        hybridTitle: '支持 DDC/CI、对端代理 DDC 与 Auto Switch 自由组合',
+        hybridTitle: '支持 DDC/CI、对端代理 DDC 与 Signal Switch 自由组合',
         hybridBody:
-          '遇到“单向 DDC 失败”（如 Windows DP 口支持 DDC，但 Mac HDMI 口或扩展坞不支持）时，无 DDC 一端可选择「由对端代理 DDC 切屏」（免配本机显示器，统一由支持 DDC 的一端代理双向切屏）或「Auto Switch 信号切屏」，联网后还支持工作台一键升级与失败一键退回。',
+          '遇到“单向 DDC 失败”（如 Windows DP 口支持 DDC，但 Mac HDMI 口或扩展坞不支持）时，无 DDC 一端可选择「由对端代理 DDC 切屏」（免配本机显示器，统一由支持 DDC 的一端代理双向切屏）或「Signal Switch 信号切屏」，联网后还支持控制中心一键升级与失败一键退回。',
         hybridLeft: 'Windows · DP',
         hybridLeftMode: 'DDC/CI 0x60 · 输入源 15',
         hybridCenter: '共用显示器',
         hybridRight: 'macOS · HDMI',
-        hybridRightMode: 'Auto Switch 信号切屏',
+        hybridRightMode: 'Signal Switch 信号切屏',
         activeScreenMac: '当前画面：macOS · 键鼠归属：macOS',
         activeScreenWin: '当前画面：Windows · 键鼠归属：Windows',
         demoAction: '试按切屏快捷键',
@@ -152,12 +152,12 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: '沉浸式原生 Overlay 标题栏，内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测、对端代理 DDC 与 Auto Switch 信号切屏，无需安装 BetterDisplay。',
+            detail: '全新控制中心支持浅色/深色主题与原生 Overlay 标题栏，内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测、对端代理 DDC、Signal Switch 信号切屏与应用内签名更新，无需安装 BetterDisplay。',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 安装版 / 便携版',
-            detail: '无边框沉浸式界面，支持 DXVA2 DDC/CI 探测、对端代理 DDC、Auto Switch 信号切屏，以及可选 Windows 后台服务（支持操作锁屏密码与 UAC 界面）。',
+            detail: '无边框控制中心支持浅色/深色主题、DXVA2 DDC/CI 探测、对端代理 DDC、Signal Switch 信号切屏，以及可选 Windows 后台服务（支持操作锁屏密码、UAC 界面与 RDP 远程桌面会话切换）。',
           },
           {
             name: 'Ubuntu 24.04',
@@ -237,8 +237,8 @@ const dashboardSrc = withBase('/dashboard.jpg')
           <img
             :src="dashboardSrc"
             :alt="copy.windowCaption"
-            width="1280"
-            height="860"
+            width="2000"
+            height="1300"
             loading="eager"
           />
         </figure>

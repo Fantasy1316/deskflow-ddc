@@ -18,6 +18,7 @@
   <p>
     <a href="README.md">简体中文</a> ·
     <strong>English</strong> ·
+    <a href="https://fantasy1316.github.io/deskflow-ddc/en/">Website & Docs</a> ·
     <a href="https://github.com/Fantasy1316/deskflow-ddc/releases">Downloads</a> ·
     <a href="docs/COMPATIBILITY.md">Monitor Compatibility</a> ·
     <a href="CHANGELOG.md">Changelog (ZH)</a> ·
@@ -26,31 +27,31 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/dashboard.jpg" alt="Deskflow DDC v0.4.0 Dashboard" width="860" />
+  <img src="docs/images/dashboard.jpg" alt="Deskflow DDC Control Center" width="860" />
 </p>
 
 Deskflow DDC is built for two computers sharing a single monitor. It bundles **Deskflow 1.27.0**, so no separate input-sharing installation is needed. Either computer can host the physical keyboard and mouse; roles are independent of the OS (Mac + Windows, Mac + Mac, Windows + Windows, etc.).
 
-> This is an independent community project, not affiliated with the [Deskflow](https://github.com/deskflow/deskflow) maintainers. Built with Rust, Tauri 2 and Vue 3. Supports English and Chinese UI.
+> This is an independent community project, not affiliated with the [Deskflow](https://github.com/deskflow/deskflow) maintainers. Built with Rust, Tauri 2, and React 19. Supports English & Chinese UI with Light/Dark themes.
 
 ---
 
 ## Key Features
 
-- **Coordinated monitor & input switching:** switch both the monitor input and keyboard/mouse via hotkey, dashboard button, or tray menu; also supports **Display-Only Mode** (no network or pairing required).
-- **Cross-machine file copy/paste (new in v0.4.0):** copy files or folders between macOS and Windows with `Cmd/Ctrl+C` → cross screen → `Cmd/Ctrl+V` over the encrypted transfer wire, with native sync progress indicators and one-click tray cancellation.
-- **Large file & directory transfers:** encrypted streaming transfers for files >4 GiB, full folders, and archives with receiver approval, pause/resume, SHA-256 verification, and conflict handling.
-- **Flexible cross-screen policies:** manual monitor switching by default (hitting an edge will not accidentally flip the screen); optionally enable picture-follow or move input between separate displays while keeping the shared monitor unchanged.
-- **Native desktop polish:** cross-OS modifier mapping (Mac `Command` ↔ Windows `Ctrl`), native sleep/wake reconnection, launch at login, Windows secure-desktop service, and experimental output-disconnection fallback for monitors without DDC.
+- **Flexible coordinated switching:** switch both monitor input and keyboard/mouse via hotkey, Control Center, or tray menu; mix **DDC/CI**, **Peer DDC Proxy**, and **Signal Switch** independently across peers, or run locally in **Display-Only Mode**.
+- **Cross-platform MCCS Capabilities probing:** Apple Silicon Mac, Intel Mac, Windows, and Ubuntu all read firmware-declared input codes (`vcp(60(...))`) so you can click instead of guessing numbers.
+- **6-digit short pairing codes:** ephemeral 6-digit codes (3-min TTL, 5-attempt lockout) automatically provision a 256-bit long-term key over AES-256-GCM; 100% compatible with legacy `SB1-` keys.
+- **Cross-machine file copy/paste & accelerated transfers:** copy files or folders between macOS and Windows with `Cmd/Ctrl+C` → cross screen → `Cmd/Ctrl+V`; large transfers use hardware-accelerated `ring` AES-256-GCM with background QoS (DSCP CS1) so bulk sends never stall mouse movement.
+- **Native desktop polish:** redesigned Control Center (immersive frameless titlebar, Light/Dark themes, full EN/ZH localization), signed in-app auto-updater, cross-OS modifier remapping, sleep/wake auto-reconnection, and Windows secure-desktop service.
 
 ---
 
-## What's New in v0.4.0
+## Latest Highlights
 
-- **Cross-machine file copy/paste:** system clipboard file/folder sync between macOS and Windows, native progress HUD (macOS menu bar / Windows rounded toast), and tray menu cancellation.
-- **Fixed Windows-provider → Mac-receiver cursor jumps:** both Windows and macOS now build Deskflow 1.27.0 from the pinned source with reproducible patches, eliminating post-`leave()` phantom warp deltas on dual-4K / high-DPI setups, backed by CI DLL and hash gates.
-- **DDC failure self-diagnosis:** automatically shows platform-specific troubleshooting checklists when DDC tests or switches fail or mismatch.
-- **UI polish, slimmer packages & quieter logs:** refined typography and spacing; removed large upstream source tarballs from end-user installers (**~26 MB** on Windows, **~30 MB** on macOS ARM64, while keeping full licenses, patch recipes and verified upstream URLs); deduplicated high-frequency offline retry and background scan traces.
+- **Redesigned Control Center (React 19 + Tailwind v4 + Radix UI):** immersive frameless desktop window with live device topology, quick controls, LAN link latency & diagnostics, Light/Dark theme support, and complete English/Chinese localization.
+- **Peer DDC Proxy & hybrid switching loop:** when one machine's HDMI port or dock blocks DDC, delegate bidirectional DDC switching to the DDC-capable peer without local monitor setup, or fall back to Signal Switch — with one-click upgrade/revert in Control Center and full Intel Mac parity.
+- **6-digit pairing & signed in-app updater:** pair devices in seconds without copying long secrets, and download/verify/install future releases directly inside the app.
+- **Transfer speed & reliability fixes:** switched encrypted file streaming to `ring` AES-256-GCM with bounded TCP buffers to eliminate Wi-Fi bufferbloat; fixed macOS `deskflow-core` shared-memory exhaustion (`--new-instance`) and Windows background service session tracking across RDP connect/disconnect/lock cycles.
 
 See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
@@ -69,17 +70,17 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 ## Quick Start (3 Steps)
 
 ### 1. Install
-1. Download the matching package from [Releases](https://github.com/Fantasy1316/deskflow-ddc/releases). **Use 0.4.0 on both computers** for full sharing.
-2. Before upgrading, stop sharing and quit any older Deskflow DDC or standalone Deskflow processes on both machines.
+1. Download the matching package from [Releases](https://github.com/Fantasy1316/deskflow-ddc/releases). **Use the same version on both computers** for full sharing.
+2. Before upgrading, stop sharing and quit any older Deskflow DDC or standalone Deskflow processes on both machines (future releases can be installed via **About → Check for Updates**).
    - **macOS:** extract `Deskflow DDC.app` into `/Applications`, open it, and grant Accessibility & Input Monitoring permissions.
-   - **Windows:** run the installer and allow LAN firewall access; if using the secure-desktop background service, click **Install / Update Service** in Sharing Settings after upgrading.
+   - **Windows:** run the installer and allow LAN firewall access; if using the secure-desktop background service, click **Install / Update Service** in Preferences after upgrading.
 
-> v0.4.0 preserves 0.2 / 0.3 configuration, device identity, and pairing credentials. Releases are currently unsigned/unnotarized; verify downloads come from official Releases.
+> Existing configuration, device identity, and pairing credentials are preserved across upgrades.
 
 ### 2. Configure Monitor Inputs
 1. Enable **DDC/CI** in your monitor's OSD menu.
-2. On both computers, open **Display & Input (`显示器与输入`) → Scan Displays**, select the shared monitor, and optionally run read-only protocol detection (macOS supports both standard `VCP 0x60` and LG `input-alt / VCP 0xF4`).
-3. Enter local and peer input values, save, and verify both directions with **Test & Confirm Picture** (do not guess values from HDMI/DP labels alone).
+2. On both computers, open **Display Switching → Scan Displays**, select the shared monitor, and click **Detect Protocol** to probe recommended protocols and firmware-declared inputs (macOS supports both standard `VCP 0x60` and LG `input-alt / VCP 0xF4`).
+3. Click or enter local and peer input values, save, and verify both directions with **Test & Confirm Picture** (if one side lacks DDC, choose **Peer DDC Proxy** or **Signal Switch** instead).
 
 | Computer | Local input (example) | Peer input (example) |
 | -------- | --------------------- | -------------------- |
@@ -87,11 +88,11 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 | B        | 1                     | 3                    |
 
 ### 3. Pair & Start Sharing
-1. In **Devices & Pairing (`设备与配对`)**, set the computer with the physical keyboard/mouse as **Provider**, click **Start Waiting**, then set the other computer as **Receiver**, discover (or enter hostname / backup IP), enter the pairing code, and connect.
-2. Once connected, switch both display and input with the default hotkey:
+1. In **Device Pairing**, set the computer with the physical keyboard/mouse as **Provider**, click **Start Waiting** to get a **6-digit pairing code**, then set the other computer as **Receiver**, discover (or enter hostname / backup IP), enter the 6-digit code (legacy `SB1-` keys also work), and connect.
+2. Once connected in **Control Center**, switch both display and input with the default hotkey:
    - **macOS:** `Ctrl + Option + F10` (may require `Fn` depending on function-key settings)
    - **Windows:** `Ctrl + Alt + F10`
-3. Configure screen edge crossing direction in **Sharing Settings (`共享设置`)**.
+3. Configure screen edge crossing direction in **Preferences**.
 
 > **Display-Only Mode:** switch monitor inputs via local DDC without a network, pairing, or Deskflow process.
 
@@ -114,18 +115,17 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 ## Advanced Options & Compatibility
 
 <details>
-<summary><strong>Fallback without DDC (Output Disconnection · Experimental)</strong></summary>
+<summary><strong>Fallback without DDC (Peer DDC Proxy / Signal Switch)</strong></summary>
 
-If your monitor or cable blocks DDC/CI, you can disable the active video output to trigger the monitor's auto-input selection:
-1. Enable Auto Input Select in the monitor's OSD menu.
-2. On both computers, select **Disconnect output to trigger monitor auto-select** in Display Settings and pick the shared output.
-3. Confirm the current picture after connecting, then switch via hotkey or button.
+If one computer or cable blocks DDC/CI, two fallbacks are available:
+- **Peer DDC Proxy:** when the other computer supports DDC, skip local monitor setup and delegate bidirectional DDC switching over LAN to the DDC-capable peer (requires the monitor to accept DDC on inactive inputs; disable DP Deep Sleep in OSD if needed).
+- **Signal Switch:** briefly disables the active video output to trigger the monitor's auto-input selection. Enable Auto Input Select in the monitor's OSD, select **Signal Switch** in Display Switching, and pick the shared output. Each peer can choose its own switching method independently.
 
-| Platform            | Requirements & Limitations                                                           |
-| ------------------- | ------------------------------------------------------------------------------------ |
+| Platform                      | Signal Switch Requirements & Limitations                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
 | macOS (Apple Silicon / Intel) | No BetterDisplay required; requires a built-in or second active screen (no mirroring). |
-| Windows             | Single active external display only; multi-monitor/mirror/built-in screens unsupported. |
-| Intel macOS / Ubuntu | Not supported; use DDC mode.                                                        |
+| Windows                       | Single active external display only; multi-monitor/mirror/built-in screens unsupported. |
+| Ubuntu                        | Signal Switch not supported; use DDC or Peer DDC Proxy.                              |
 
 </details>
 
@@ -193,4 +193,4 @@ Run as a regular user (not `sudo`). For physical DDC, grant I²C access (`sudo m
 - **Privacy:** Pairing keys are stored in the OS credential store. Diagnostic logs never record keystrokes, pointer trails, or clipboard contents.
 - **License:** Original project code is [MIT licensed](LICENSE). Bundled Deskflow 1.27.0 and third-party components retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Thanks to [Deskflow](https://github.com/deskflow/deskflow), [m1ddc](https://github.com/waydabber/m1ddc), [MonitorControl](https://github.com/MonitorControl/MonitorControl), [Tauri](https://tauri.app/), [Vue](https://vuejs.org/), and [Lucide](https://lucide.dev/).
+Thanks to [Deskflow](https://github.com/deskflow/deskflow), [m1ddc](https://github.com/waydabber/m1ddc), [MonitorControl](https://github.com/MonitorControl/MonitorControl), [Tauri](https://tauri.app/), [React](https://react.dev/), [Radix UI](https://www.radix-ui.com/), and [Lucide](https://lucide.dev/).

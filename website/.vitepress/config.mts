@@ -6,9 +6,9 @@ const SITE_URL = `${SITE_ORIGIN}${BASE_PATH}`
 const OG_IMAGE = `${SITE_URL}dashboard.jpg`
 
 const ZH_KEYWORDS =
-  'Deskflow DDC, 一屏双机, 软件 KVM, DDC/CI 切换输入源, 显示器切源软件, Mac Windows 共用显示器, Auto Switch 信号切屏, 键鼠共享, 局域网文件传输'
+  'Deskflow DDC, 一屏双机, 软件 KVM, DDC/CI 切换输入源, 显示器切源软件, Mac Windows 共用显示器, 对端代理 DDC, Signal Switch 信号切屏, 键鼠共享, 局域网文件传输'
 const EN_KEYWORDS =
-  'Deskflow DDC, software KVM, DDC/CI monitor input switch, share one monitor two computers, Mac Windows KVM, Auto Switch signal fallback, keyboard mouse sharing, LAN file transfer'
+  'Deskflow DDC, software KVM, DDC/CI monitor input switch, share one monitor two computers, Mac Windows KVM, Peer DDC Proxy, Signal Switch fallback, keyboard mouse sharing, LAN file transfer'
 
 function pagePathFromRelative(relativePath: string): string {
   const clean = relativePath
@@ -29,8 +29,8 @@ function buildSoftwareJsonLd(isEn: boolean) {
     image: OG_IMAGE,
     license: 'https://opensource.org/licenses/MIT',
     description: isEn
-      ? 'Open-source software KVM combining DDC/CI & Auto Switch monitor input switching with encrypted LAN keyboard, mouse, clipboard, and file sharing.'
-      : '免费开源的一屏双机软件 KVM：结合 DDC/CI 与 Auto Switch 显示器切源，以及局域网加密键鼠、剪贴板与文件共享。',
+      ? 'Open-source software KVM combining DDC/CI, Peer DDC Proxy & Signal Switch monitor input switching with encrypted LAN keyboard, mouse, clipboard, and file sharing.'
+      : '免费开源的一屏双机软件 KVM：结合 DDC/CI、对端代理 DDC 与 Signal Switch 显示器切源，以及局域网加密键鼠、剪贴板与文件共享。',
     offers: {
       '@type': 'Offer',
       price: '0',

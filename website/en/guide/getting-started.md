@@ -28,7 +28,7 @@ Grab the latest build from [GitHub Releases](https://github.com/Fantasy1316/desk
 
 ### Windows
 - Allow private/LAN network access when prompted by Windows Defender Firewall.
-- To control the lock screen and UAC prompts on a Windows Client, install the optional Windows Background Service under **Sharing Settings**.
+- To control the lock screen and UAC prompts on a Windows Client, install the optional Windows Background Service under **Preferences**.
 
 ## 3. Pair Both Computers
 
@@ -41,7 +41,7 @@ Once verified, the Host automatically provisions a 256-bit long-term encryption 
 
 ## 4. Configure Display Switching
 
-Open **Display & Input**:
+Open **Display Switching**:
 
 1. Click **Scan Displays** and pick your shared external monitor.
 2. Click **Detect Protocol** — if your monitor reports MCCS Capabilities, clickable **Set Local / Set Peer** chips appear automatically.
