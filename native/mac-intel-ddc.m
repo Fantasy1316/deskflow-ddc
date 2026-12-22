@@ -117,6 +117,38 @@ static IOReturn sendInput(IOI2CConnectRef connection, IntelInputProtocol protoco
         ? KERN_SUCCESS : kIOReturnBadMessageID;
 }
 
+// Some Intel iGPU HDMI drivers (e.g. UHD 630) omit DDCciReply support and
+// return zeroed buffers for combined send+read requests, while accepting a
+// separate write transaction followed by a delayed simple read.
+static IOReturn sendInputTwoStep(IOI2CConnectRef connection, IntelInputProtocol protocol, int *current) {
+    uint8_t data[7] = {0}, reply[11] = {0};
+    IOI2CRequest writeReq = {0};
+    writeReq.sendAddress = 0x6e;
+    writeReq.sendTransactionType = kIOI2CSimpleTransactionType;
+    writeReq.sendBuffer = (vm_address_t)data;
+    writeReq.sendBytes = (uint32_t)intel_input_packet(protocol, false, 0, data);
+    writeReq.replyTransactionType = kIOI2CNoTransactionType;
+    usleep(10000);
+    IOReturn status = IOI2CSendRequest(connection, 0, &writeReq);
+    if (status == KERN_SUCCESS) status = writeReq.result;
+    if (status != KERN_SUCCESS) return status;
+
+    usleep(60000);
+    IOI2CRequest readReq = {0};
+    readReq.sendTransactionType = kIOI2CNoTransactionType;
+    readReq.replyAddress = 0x6f;
+    readReq.replySubAddress = protocol.source;
+    readReq.replyTransactionType = kIOI2CSimpleTransactionType;
+    readReq.replyBuffer = (vm_address_t)reply;
+    readReq.replyBytes = sizeof(reply);
+    status = IOI2CSendRequest(connection, 0, &readReq);
+    if (status == KERN_SUCCESS) status = readReq.result;
+    if (status != KERN_SUCCESS) return status;
+    int maximum;
+    return sb_parse_ddc_reply(reply, readReq.replyBytes, protocol.feature, current, &maximum)
+        ? KERN_SUCCESS : kIOReturnBadMessageID;
+}
+
 static bool controlInput(io_service_t service, IntelInputProtocol protocol, bool write, uint16_t value,
                          int *current, NSString **detail) {
     IOItemCount count = 0;
@@ -149,6 +181,11 @@ static bool controlInput(io_service_t service, IntelInputProtocol protocol, bool
                 if (types && !(types & (1ull << replies[i]))) continue;
                 status = sendInput(connection, protocol, false, 0, replies[i], current);
                 if (status == KERN_SUCCESS) { success = true; break; }
+            }
+            if (!success && (!types || (types & (1ull << kIOI2CSimpleTransactionType))) &&
+                NSProcessInfo.processInfo.systemUptime < deadline) {
+                status = sendInputTwoStep(connection, protocol, current);
+                if (status == KERN_SUCCESS) success = true;
             }
         }
         IOI2CInterfaceClose(connection, 0);
