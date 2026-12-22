@@ -105,7 +105,8 @@ jobs:
         run: node scripts/test-windows-native.mjs
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime -- --ignored
-      - name: Build Tauri bundle
+      - name: Build Tauri bundle (Unix)
+        if: runner.os != 'Windows'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -116,6 +117,18 @@ jobs:
           else
             pnpm build:tauri --bundles ${{ matrix.bundle }}
           fi
+      - name: Build Tauri bundle (Windows)
+        if: runner.os == 'Windows'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            pnpm build:tauri --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          } else {
+            pnpm build:tauri --bundles ${{ matrix.bundle }}
+          }
       - if: runner.os == 'macOS'
         shell: bash
         run: |
