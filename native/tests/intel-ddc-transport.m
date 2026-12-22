@@ -6,8 +6,9 @@
 #include <assert.h>
 
 static unsigned opens, closes, releases, requests;
-static bool corruptReply, rejectRequest, twoStepOnly;
+static bool corruptReply, rejectRequest, twoStepOnly, twoStepIsCaps;
 static uint8_t twoStepFeature;
+static uint16_t twoStepCapsOffset;
 static IOI2CRequest lastRequest;
 static uint8_t lastPacket[7];
 static IOReturn fakeCount(io_service_t port, IOItemCount *count) { assert(port == 10); *count = 2; return 0; }
@@ -38,9 +39,13 @@ static IOReturn fakeSend(IOI2CConnectRef connection, IOOptionBits options, IOI2C
             memset(reply, 0, request->replyBytes);
             return 0;
         }
-        if (request->sendBytes == 6 && lastPacket[2] == 0xf3) {
+        bool isCaps = (request->sendBytes == 6 && lastPacket[2] == 0xf3) ||
+                      (request->sendBytes == 0 && twoStepIsCaps);
+        if (isCaps) {
             static const char kFakeCaps[] = "(prot(monitor)vcp(60(0F 11)))";
-            uint16_t off = ((uint16_t)lastPacket[3] << 8) | lastPacket[4];
+            uint16_t off = request->sendBytes
+                ? (uint16_t)(((uint16_t)lastPacket[3] << 8) | lastPacket[4])
+                : twoStepCapsOffset;
             size_t total = strlen(kFakeCaps);
             size_t flen = off < total ? (total - off > 16 ? 16 : total - off) : 0;
             reply[0] = 0x6e;
@@ -64,7 +69,11 @@ static IOReturn fakeSend(IOI2CConnectRef connection, IOOptionBits options, IOI2C
         // supported reply transaction type, without changing input protocol.
         if (corruptReply || request->replyTransactionType == kIOI2CDDCciReplyTransactionType) reply[10] ^= 1;
         request->replyBytes = 11;
+    } else if (request->sendBytes == 6 && lastPacket[2] == 0xf3) {
+        twoStepIsCaps = true;
+        twoStepCapsOffset = (uint16_t)(((uint16_t)lastPacket[3] << 8) | lastPacket[4]);
     } else if (request->sendBytes >= 4) {
+        twoStepIsCaps = false;
         twoStepFeature = lastPacket[3];
     }
     return 0;
@@ -116,7 +125,13 @@ int main(void) {
         assert(controlInput(10, protocol, false, 0, &current, &detail));
         // Combined DDCciReply + combined Simple both return zeros; then two-step write + read succeeds.
         assert(current == 208 && requests == before + 4 && lastRequest.sendTransactionType == kIOI2CNoTransactionType && closes == 6);
-        assert(releases == opens && opens == 12);
+        caps = nil;
+        before = requests;
+        assert(readCapabilities(10, &caps, &detail));
+        assert([caps isEqualToString:@"(prot(monitor)vcp(60(0F 11)))"]);
+        // First fragment probes DDCciReply + Simple (2) + two-step (2); remaining 2 fragments reuse two-step directly (4).
+        assert(requests == before + 8 && lastRequest.sendTransactionType == kIOI2CNoTransactionType && closes == 7);
+        assert(releases == opens && opens == 14);
         puts("Intel DDC simulated IOKit: protocol, capabilities, corrupt replies, two-step fallback, request errors and bus cleanup passed");
     }
 }

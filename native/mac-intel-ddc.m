@@ -222,6 +222,46 @@ static IOReturn sendCapabilitiesFragment(IOI2CConnectRef connection, uint16_t of
         ? KERN_SUCCESS : kIOReturnBadMessageID;
 }
 
+static IOReturn sendCapabilitiesFragmentTwoStep(IOI2CConnectRef connection, uint16_t offset,
+                                                uint8_t reply[40], size_t *replyLen) {
+    uint8_t data[6] = {0};
+    memset(reply, 0, 40);
+    IOI2CRequest writeReq = {0};
+    writeReq.sendAddress = 0x6e;
+    writeReq.sendTransactionType = kIOI2CSimpleTransactionType;
+    writeReq.sendBuffer = (vm_address_t)data;
+    writeReq.sendBytes = (uint32_t)intel_capabilities_packet(offset, data);
+    writeReq.replyTransactionType = kIOI2CNoTransactionType;
+    usleep(10000);
+    IOReturn status = IOI2CSendRequest(connection, 0, &writeReq);
+    if (status == KERN_SUCCESS) status = writeReq.result;
+    if (status != KERN_SUCCESS) return status;
+
+    usleep(60000);
+    IOI2CRequest readReq = {0};
+    readReq.sendTransactionType = kIOI2CNoTransactionType;
+    readReq.replyAddress = 0x6f;
+    readReq.replySubAddress = 0x51;
+    readReq.replyTransactionType = kIOI2CSimpleTransactionType;
+    readReq.replyBuffer = (vm_address_t)reply;
+    readReq.replyBytes = 40;
+    status = IOI2CSendRequest(connection, 0, &readReq);
+    if (status == KERN_SUCCESS) status = readReq.result;
+    if (status != KERN_SUCCESS) return status;
+    *replyLen = readReq.replyBytes;
+    const uint8_t *frag = NULL;
+    size_t fragLen = 0;
+    return sb_parse_capabilities_reply(reply, *replyLen, offset, &frag, &fragLen)
+        ? KERN_SUCCESS : kIOReturnBadMessageID;
+}
+
+typedef enum {
+    kCapsReadUnknown = 0,
+    kCapsReadDDCci,
+    kCapsReadSimple,
+    kCapsReadTwoStep,
+} CapsReadMode;
+
 static bool readCapabilities(io_service_t service, NSString **capabilities, NSString **detail) {
     IOItemCount count = 0;
     IOReturn status = IOFBGetI2CInterfaceCount(service, &count);
@@ -244,26 +284,43 @@ static bool readCapabilities(io_service_t service, NSString **capabilities, NSSt
         NSMutableData *result = [NSMutableData dataWithCapacity:512];
         uint16_t offset = 0;
         const uint16_t maxBytes = 2048;
-        IOOptionBits workingType = kIOI2CNoTransactionType;
+        CapsReadMode workingMode = kCapsReadUnknown;
+        const bool canSimple = !types || (types & (1ull << kIOI2CSimpleTransactionType));
 
         while (offset < maxBytes && NSProcessInfo.processInfo.systemUptime < deadline) {
             bool gotFragment = false;
             size_t fragLen = 0;
             uint8_t reply[40] = {0};
             for (int attempt = 0; attempt < 3 && !gotFragment && NSProcessInfo.processInfo.systemUptime < deadline; ++attempt) {
-                size_t startIdx = (workingType == kIOI2CSimpleTransactionType) ? 1 : 0;
-                size_t endIdx = (workingType == kIOI2CNoTransactionType) ? 2 : startIdx + 1;
-                for (size_t i = startIdx; i < endIdx; ++i) {
-                    if (types && !(types & (1ull << replies[i]))) continue;
+                if (workingMode != kCapsReadTwoStep) {
+                    size_t startIdx = (workingMode == kCapsReadSimple) ? 1 : 0;
+                    size_t endIdx = (workingMode == kCapsReadUnknown) ? 2 : startIdx + 1;
+                    for (size_t i = startIdx; i < endIdx; ++i) {
+                        if (types && !(types & (1ull << replies[i]))) continue;
+                        size_t replyLen = 0;
+                        status = sendCapabilitiesFragment(connection, offset, replies[i], reply, &replyLen);
+                        if (status == KERN_SUCCESS) {
+                            const uint8_t *frag = NULL;
+                            if (sb_parse_capabilities_reply(reply, replyLen, offset, &frag, &fragLen)) {
+                                if (fragLen > 0) [result appendBytes:frag length:fragLen];
+                                workingMode = (i == 0) ? kCapsReadDDCci : kCapsReadSimple;
+                                gotFragment = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!gotFragment && canSimple &&
+                    (workingMode == kCapsReadUnknown || workingMode == kCapsReadTwoStep) &&
+                    NSProcessInfo.processInfo.systemUptime < deadline) {
                     size_t replyLen = 0;
-                    status = sendCapabilitiesFragment(connection, offset, replies[i], reply, &replyLen);
+                    status = sendCapabilitiesFragmentTwoStep(connection, offset, reply, &replyLen);
                     if (status == KERN_SUCCESS) {
                         const uint8_t *frag = NULL;
                         if (sb_parse_capabilities_reply(reply, replyLen, offset, &frag, &fragLen)) {
                             if (fragLen > 0) [result appendBytes:frag length:fragLen];
-                            workingType = replies[i];
+                            workingMode = kCapsReadTwoStep;
                             gotFragment = true;
-                            break;
                         }
                     }
                 }
