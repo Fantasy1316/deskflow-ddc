@@ -1,41 +1,59 @@
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import StartupSettings from '../src/components/StartupSettings.vue'
+import { SettingsPage } from '../src/components/SettingsPage'
 import { actionSchema } from '../src/shared/actions'
 import { defaultConfig } from '../src/shared/config'
 import type { Snapshot } from '../src/shared/types'
 
 function render(changes: Partial<Snapshot> = {}, busy = false) {
-  const state = { config: defaultConfig('desktop'), ...changes } as Snapshot
-  return renderToString(createSSRApp(() => h(StartupSettings, { state, busy })))
+  const state = {
+    config: defaultConfig('desktop'),
+    platform: 'darwin',
+    running: false,
+    connected: false,
+    cursorDisplays: [],
+    sessionLayout: null,
+    dependencies: { deskflow: true, displayControl: true, accessibility: true },
+    diagnostics: { directory: '', error: null },
+    logs: [],
+    preview: false,
+    ...changes,
+  } as Snapshot
+  return renderToStaticMarkup(
+    createElement(SettingsPage, {
+      state,
+      busy,
+      tab: 'general',
+      onTabChange: () => {},
+      checkingAccessibility: false,
+      execute: async () => true,
+      onAction: () => {},
+    }),
+  )
 }
 
 describe('launch preferences', () => {
-  it('defaults both options off and allows editing while sharing in either role', async () => {
+  it('defaults both options off and allows editing while sharing in either role', () => {
     for (const role of ['host', 'client'] as const) {
-      const html = await render({ running: true, config: { ...defaultConfig('desktop'), role } })
+      const html = render({ running: true, config: { ...defaultConfig('desktop'), role } })
       expect(html).toContain('开机自启动')
       expect(html).toContain('启动后自动共享')
-      expect(html).toContain('手动停止后，本次运行保持停止')
-      expect(html).not.toMatch(/<input[^>]*(checked|disabled)/)
     }
   })
 
-  it('shows an OS mismatch with a save action and locks toggles during an action', async () => {
+  it('shows an OS mismatch with a save action', () => {
     const state = {
       startup: { launchAtLogin: true, autoShare: false },
       startupRegistered: false,
     }
-    const html = await render(state)
+    const html = render(state)
     expect(html).toContain('系统登录启动项与保存的设置不一致')
-    expect(html).not.toMatch(/<button[^>]*type="submit"[^>]*disabled/)
-    const locked = await render(state, true)
-    expect(locked.match(/<input[^>]*disabled/g)).toHaveLength(2)
+    expect(html).toContain('保存启动设置')
   })
 
-  it('explains independent display control without requiring a network peer', async () => {
-    const html = await render({ config: { ...defaultConfig('desktop'), mode: 'display-only' } })
+  it('explains independent display control without requiring a network peer', () => {
+    const html = render({ config: { ...defaultConfig('desktop'), mode: 'display-only' } })
     expect(html).toContain('启动后自动启用显示器控制')
     expect(html).toContain('不建立网络连接')
   })

@@ -1,10 +1,11 @@
-import { computed, ref } from 'vue'
+import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { enMessages } from './en'
 
 export type Locale = 'zh-CN' | 'en'
 
 const STORAGE_KEY = 'deskflow-ddc.locale'
+const listeners = new Set<() => void>()
 
 function isTauriRuntime() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -29,8 +30,41 @@ export function detectInitialLocale(): Locale {
   return 'zh-CN'
 }
 
-export const locale = ref<Locale>(detectInitialLocale())
-export const isEnglish = computed(() => locale.value === 'en')
+let currentLocale: Locale = detectInitialLocale()
+
+function notifyListeners() {
+  for (const listener of listeners) listener()
+}
+
+export function subscribeLocale(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function getLocale(): Locale {
+  return currentLocale
+}
+
+export function useLocale(): Locale {
+  return useSyncExternalStore(subscribeLocale, getLocale, getLocale)
+}
+
+export const locale = {
+  get value(): Locale {
+    return currentLocale
+  },
+  set value(next: Locale) {
+    setLocale(next)
+  },
+}
+
+export const isEnglish = {
+  get value(): boolean {
+    return currentLocale === 'en'
+  },
+}
 
 function applyDocumentLang(next: Locale) {
   if (typeof document !== 'undefined') {
@@ -38,7 +72,7 @@ function applyDocumentLang(next: Locale) {
   }
 }
 
-export async function syncBackendLocale(next: Locale = locale.value) {
+export async function syncBackendLocale(next: Locale = currentLocale) {
   applyDocumentLang(next)
   if (!isTauriRuntime()) return
   try {
@@ -49,7 +83,10 @@ export async function syncBackendLocale(next: Locale = locale.value) {
 }
 
 export function setLocale(next: Locale) {
-  locale.value = next
+  if (currentLocale !== next) {
+    currentLocale = next
+    notifyListeners()
+  }
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(STORAGE_KEY, next)
@@ -61,11 +98,11 @@ export function setLocale(next: Locale) {
 }
 
 export function toggleLocale() {
-  setLocale(locale.value === 'en' ? 'zh-CN' : 'en')
+  setLocale(currentLocale === 'en' ? 'zh-CN' : 'en')
 }
 
 export function t(zhText: string, params?: Record<string, string | number>): string {
-  const template = locale.value === 'en' ? (enMessages[zhText] ?? zhText) : zhText
+  const template = currentLocale === 'en' ? (enMessages[zhText] ?? zhText) : zhText
   if (!params) return template
   return template.replace(/\{(\w+)\}/g, (_, key: string) =>
     key in params ? String(params[key]) : `{${key}}`,

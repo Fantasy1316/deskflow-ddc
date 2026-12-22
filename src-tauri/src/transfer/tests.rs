@@ -721,7 +721,7 @@ async fn conflict_choices_save_directly_replace_whole_directories_or_stop_withou
             wait_status(&sender, id, "complete").await;
             assert_eq!(
                 receiver.destination(id).unwrap(),
-                std::fs::canonicalize(target.path()).unwrap()
+                PathBuf::from(display_path(&std::fs::canonicalize(target.path()).unwrap()))
             );
             assert_eq!(
                 std::fs::read(target.path().join("first.txt")).unwrap(),

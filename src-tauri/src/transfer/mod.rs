@@ -710,7 +710,7 @@ impl Manager {
                             let mut r = committed_job.record.lock().unwrap();
                             r.view.status = "complete".into();
                             r.view.error = None;
-                            r.view.destination = Some(path.to_string_lossy().into());
+                            r.view.destination = Some(display_path(&path));
                             r.view.completed_bytes = r.offer.bytes;
                         }),
                         &delivery::Options {
@@ -725,7 +725,7 @@ impl Manager {
                 match result {
                     Ok(path) => {
                         worker_job.record.lock().unwrap().view.destination =
-                            Some(path.to_string_lossy().into());
+                            Some(display_path(&path));
                         return Ok(());
                     }
                     Err(e) => {
@@ -896,7 +896,7 @@ impl Manager {
                     let mut r = job.record.lock().unwrap();
                     r.view.status = "complete".into();
                     r.view.error = None;
-                    r.view.destination = r.target.as_ref().map(|p| p.to_string_lossy().into());
+                    r.view.destination = r.target.as_ref().map(|p| display_path(p));
                     r.view.completed_bytes = r.offer.bytes;
                 }
                 self.save(&job)?;
@@ -946,9 +946,8 @@ impl Manager {
             r.view.status == "complete" && r.view.direction == "receive",
             "文件尚未接收完成"
         );
-        Ok(PathBuf::from(
-            r.view.destination.as_ref().context("接收位置不可用")?,
-        ))
+        let raw = r.view.destination.as_ref().context("接收位置不可用")?;
+        Ok(PathBuf::from(display_path(std::path::Path::new(raw))))
     }
     pub async fn shutdown(&self) {
         let tasks = {
@@ -963,5 +962,16 @@ impl Manager {
         for task in tasks {
             let _ = task.await;
         }
+    }
+}
+
+pub(crate) fn display_path(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw.into_owned()
     }
 }

@@ -1,9 +1,24 @@
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import LinuxSupport from '../src/components/LinuxSupport.vue'
+import { SettingsPage } from '../src/components/SettingsPage'
+import { defaultConfig } from '../src/shared/config'
 import { platformLabel } from '../src/shared/workspace'
 import type { Snapshot } from '../src/shared/types'
+
+function renderSettings(state: Snapshot) {
+  return renderToStaticMarkup(
+    createElement(SettingsPage, {
+      state,
+      busy: false,
+      tab: 'general',
+      onTabChange: () => {},
+      checkingAccessibility: false,
+      execute: async () => true,
+      onAction: () => {},
+    }),
+  )
+}
 
 describe('Ubuntu compatibility', () => {
   it('labels Linux separately from Windows and browser preview', () => {
@@ -11,20 +26,38 @@ describe('Ubuntu compatibility', () => {
     expect(platformLabel('win32')).toBe('Windows')
     expect(platformLabel('browser')).toBe('浏览器预览')
   })
-  it('shows session and DDC setup guidance without claiming hardware support', async () => {
+
+  it('shows X11 session status on Linux', () => {
     const state = {
+      config: defaultConfig('ubuntu'),
       platform: 'linux',
-      dependencies: { accessibility: false, displayControl: true },
-    } as Snapshot
-    const html = await renderToString(createSSRApp(() => h(LinuxSupport, { state, busy: false })))
-    expect(html).toContain('Ubuntu on Xorg')
-    expect(html).toContain('ddcutil')
+      dependencies: { deskflow: true, accessibility: false, displayControl: true },
+      cursorDisplays: [],
+      diagnostics: { directory: '', error: null },
+      logs: [],
+      running: false,
+      connected: false,
+      preview: false,
+    } as unknown as Snapshot
+    const html = renderSettings(state)
+    expect(html).toContain('X11 键鼠控制')
     expect(html).toContain('当前会话或输入桥不可用')
-    expect(html).toContain('无需以 root 运行应用')
+    expect(html).toContain('Linux ddcutil')
   })
-  it('does not show Ubuntu instructions on other systems', async () => {
-    const state = { platform: 'darwin' } as Snapshot
-    const html = await renderToString(createSSRApp(() => h(LinuxSupport, { state, busy: false })))
-    expect(html).not.toContain('Ubuntu on Xorg')
+
+  it('does not show Linux X11 instructions on macOS', () => {
+    const state = {
+      config: defaultConfig('mac'),
+      platform: 'darwin',
+      dependencies: { deskflow: true, accessibility: true, displayControl: true },
+      cursorDisplays: [],
+      diagnostics: { directory: '', error: null },
+      logs: [],
+      running: false,
+      connected: false,
+      preview: false,
+    } as unknown as Snapshot
+    const html = renderSettings(state)
+    expect(html).not.toContain('X11 键鼠控制')
   })
 })

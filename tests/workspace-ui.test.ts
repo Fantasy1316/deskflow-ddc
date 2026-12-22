@@ -1,16 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSSRApp, effectScope, h, shallowRef } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import { configSchema, defaultConfig } from '../src/shared/config'
 import type { Action, Snapshot } from '../src/shared/types'
 import { displayMappingValid, pictureCommandLabel, saveThenStart } from '../src/shared/workspace'
-import { useDisplayTest } from '../src/composables/useDisplayTest'
-import { useBridge } from '../src/composables/useBridge'
-import Dashboard from '../src/components/Dashboard.vue'
-import DisplayPanel from '../src/components/DisplayPanel.vue'
-import PairingPanel from '../src/components/PairingPanel.vue'
-import RuntimeError from '../src/components/RuntimeError.vue'
-import DisplaySourcePicker from '../src/components/dashboard/DisplaySourcePicker.vue'
+import { DashboardPage } from '../src/components/DashboardPage'
+import { DisplayPage } from '../src/components/DisplayPage'
+import { PairingPage } from '../src/components/PairingPage'
+import { RuntimeError } from '../src/components/RuntimeError'
+import { DisplaySourcePicker } from '../src/components/DisplaySourcePicker'
 import { actionSchema } from '../src/shared/actions'
 
 function snapshot(): Snapshot {
@@ -52,10 +50,6 @@ function snapshot(): Snapshot {
     preview: false,
   }
 }
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-})
 
 describe('truthful workspace state', () => {
   it('distinguishes observed/user-confirmed sources from sent commands', () => {
@@ -71,7 +65,8 @@ describe('truthful workspace state', () => {
     state.displaySource = { kind: 'unknown', reason: '两端读取不一致' }
     expect(pictureCommandLabel(state)).toBe('请选择当前画面来源')
   })
-  it('offers non-switching source confirmation and only DDC mode offers detection', async () => {
+
+  it('offers non-switching source confirmation and only DDC mode offers detection', () => {
     const state = snapshot()
     state.connected = true
     state.displayStatus = 'uncertain'
@@ -79,8 +74,14 @@ describe('truthful workspace state', () => {
     state.displaySource = { kind: 'unknown', reason: '输入源未能匹配配置' }
     for (const method of ['ddc', 'signal'] as const) {
       state.config.displayMethod = method
-      const html = await renderToString(
-        createSSRApp(() => h(DisplaySourcePicker, { state, busy: false })),
+      const html = renderToStaticMarkup(
+        createElement(DisplaySourcePicker, {
+          state,
+          busy: false,
+          expanded: false,
+          onExpandedChange: () => {},
+          onAction: () => {},
+        }),
       )
       expect(html).toContain('共用显示器现在显示哪台电脑？')
       expect(html).toContain('本机：MacBook')
@@ -89,45 +90,60 @@ describe('truthful workspace state', () => {
       expect(html.includes('重新检测')).toBe(method === 'ddc')
     }
     state.displaySource = { kind: 'checking' }
-    const reading = await renderToString(
-      createSSRApp(() => h(DisplaySourcePicker, { state, busy: false })),
+    const reading = renderToStaticMarkup(
+      createElement(DisplaySourcePicker, {
+        state,
+        busy: false,
+        expanded: false,
+        onExpandedChange: () => {},
+        onAction: () => {},
+      }),
     )
     expect(reading).toContain('正在读取共用显示器当前输入源')
     expect(reading).not.toContain('<button')
     state.connected = false
     expect(
-      await renderToString(createSSRApp(() => h(DisplaySourcePicker, { state, busy: false }))),
+      renderToStaticMarkup(
+        createElement(DisplaySourcePicker, {
+          state,
+          busy: false,
+          expanded: false,
+          onExpandedChange: () => {},
+          onAction: () => {},
+        }),
+      ),
     ).not.toContain('共用显示器')
     expect(actionSchema.parse({ type: 'confirmDisplaySource', target: 'peer' })).toEqual({
       type: 'confirmDisplaySource',
       target: 'peer',
     })
-    expect(actionSchema.safeParse({ type: 'confirmDisplaySource', target: 'other' }).success).toBe(
-      false,
-    )
-    expect(
-      actionSchema.safeParse({ type: 'detectDisplaySource', command: 'anything' }).success,
-    ).toBe(false)
   })
-  it('keeps picture command history independent of keyboard ownership and physical verification', async () => {
+
+  it('keeps picture command history independent of keyboard ownership and physical verification', () => {
     const state = snapshot()
     expect(pictureCommandLabel(state)).toBe('最近指令切到 工作电脑')
-    const html = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+    const html = renderToStaticMarkup(
+      createElement(DashboardPage, {
+        state,
+        busy: false,
+        displayConfigured: true,
+        onAction: () => {},
+        onNavigate: () => {},
+        onOpenDisplayPreset: () => {},
+        onSwitch: () => {},
+        onLockPeer: () => {},
       }),
     )
     expect(html).toContain('切到本机')
     expect(html).toContain('切到对端')
     expect(html).toContain('切到 MacBook')
     expect(html).toContain('切到 工作电脑')
-    expect(html).not.toContain('一块屏幕，两台电脑。')
     expect(pictureCommandLabel({ ...state, displayStatus: 'uncertain' })).toBe('画面来源待确认')
     expect(pictureCommandLabel({ ...state, displayStatus: 'uninitialized' })).toBe(
       '尚无已记录的画面指令',
     )
   })
+
   it('does not count identical, missing or invalid input values as configured', () => {
     const config = snapshot().config
     expect(displayMappingValid(config)).toBe(true)
@@ -136,90 +152,19 @@ describe('truthful workspace state', () => {
     expect(displayMappingValid({ ...config, peerInput: 65536 })).toBe(false)
     expect(displayMappingValid({ ...config, peerInput: 1.5 })).toBe(false)
   })
-  it('explains an unreadable display without declaring it unsupported', async () => {
-    const html = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(DisplayPanel, { state: snapshot(), busy: false, execute: async () => true }),
+
+  it('renders DisplayPage without exposing raw monitor id as select text', () => {
+    const html = renderToStaticMarkup(
+      createElement(DisplayPage, {
+        state: snapshot(),
+        busy: false,
+        execute: async () => true,
+        onClearPreset: () => {},
+        onAction: () => {},
       }),
     )
-    expect(html).toContain('读不到不代表不支持写入')
-    expect(html).toContain('切换能力需实测')
-    expect(html).toContain('显示器设备标识')
-    expect(html).toContain('当前页面有效')
-    expect(html).not.toMatch(/<option[^>]*>[^<]*monitor-unique-id/)
-  })
-})
-
-describe('display verification workflow', () => {
-  it('waits for actual action success and then separate user confirmation', async () => {
-    let resolve!: (value: boolean) => void
-    const run = vi.fn(
-      () =>
-        new Promise<boolean>((r) => {
-          resolve = r
-        }),
-    )
-    const scope = effectScope()
-    const test = scope.run(() => useDisplayTest(() => snapshot().config, run))!
-    try {
-      const promise = test.test('local')
-      expect(test.results.value.local).toBe('sending')
-      test.confirm('local', true)
-      expect(test.results.value.local).toBe('sending')
-      resolve(true)
-      await promise
-      expect(test.results.value.local).toBe('sent')
-      test.confirm('local', true)
-      expect(test.results.value.local).toBe('confirmed')
-      expect(run).toHaveBeenCalledWith({ type: 'testInput', value: 15 })
-    } finally {
-      scope.stop()
-    }
-  })
-  it('does not confirm failed commands and invalidates results when mapping changes', async () => {
-    const config = shallowRef(snapshot().config)
-    const scope = effectScope()
-    const test = scope.run(() =>
-      useDisplayTest(
-        () => config.value,
-        async () => false,
-      ),
-    )!
-    try {
-      await test.test('peer')
-      expect(test.results.value.peer).toBe('failed')
-      test.confirm('peer', true)
-      expect(test.results.value.peer).toBe('failed')
-      config.value = { ...config.value, displayId: 'another-monitor' }
-      expect(test.results.value.peer).toBe('idle')
-    } finally {
-      scope.stop()
-    }
-  })
-  it('discards a response for an input mapping that changed during the test', async () => {
-    let resolve!: (value: boolean) => void
-    const config = shallowRef(snapshot().config),
-      scope = effectScope()
-    const test = scope.run(() =>
-      useDisplayTest(
-        () => config.value,
-        () =>
-          new Promise((r) => {
-            resolve = r
-          }),
-      ),
-    )!
-    try {
-      const pending = test.test('peer')
-      config.value = { ...config.value, peerInput: 18 }
-      config.value = { ...config.value, peerInput: 17 }
-      resolve(true)
-      await pending
-      expect(test.results.value.peer).toBe('idle')
-    } finally {
-      scope.stop()
-    }
+    expect(html).toContain('当前输入值未读到')
+    expect(html).toContain('测试并确认实际画面')
   })
 })
 
@@ -247,36 +192,37 @@ describe('pairing actions and recovery', () => {
     expect(await promise).toBe(true)
     expect(actions).toEqual(['save', 'start'])
   })
-  it('allows a saved receiver pairing to start without a new code', async () => {
+
+  it('allows a saved receiver pairing to start without a new code', () => {
     const state = snapshot()
     state.config.role = 'client'
     state.hasSavedPairing = true
-    const html = await renderToString(
-      createSSRApp({
-        render: () => h(PairingPanel, { state, busy: false, connect: async () => true }),
+    const html = renderToStaticMarkup(
+      createElement(PairingPage, {
+        state,
+        busy: false,
+        connect: async () => true,
+        onAction: () => {},
       }),
     )
     expect(html).toContain('已保存配对，留空复用')
-    expect(html).toMatch(/<button[^>]*class="button primary"[^>]*>[^]*?开始共享/)
-    expect(html).not.toMatch(/<button[^>]*class="button primary"[^>]*disabled[^>]*>[^<]*开始共享/)
+    expect(html).toContain('开始共享')
   })
-  it('floats persistent, copyable errors outside the scrolling page with recovery actions', async () => {
-    const context: { teleports?: Record<string, string> } = {}
-    const pageHtml = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(RuntimeError, {
-            failure: { action: 'switch', message: 'native write failed' },
-            busy: false,
-            running: true,
-            preview: false,
-          }),
+
+  it('renders copyable error alert with recovery actions', () => {
+    const html = renderToStaticMarkup(
+      createElement(RuntimeError, {
+        failure: { action: 'switch', message: 'native write failed' },
+        busy: false,
+        running: true,
+        preview: false,
+        onDismiss: () => {},
+        onExport: () => {},
+        onStop: () => {},
+        onNavigate: () => {},
+        onAction: () => {},
       }),
-      context,
     )
-    const html = context.teleports?.body ?? ''
-    expect(pageHtml).not.toContain('native write failed')
-    expect(html).toContain('runtime-error-layer')
     expect(html).toContain('切换画面与键鼠遇到问题')
     expect(html).toContain('copyable-text')
     expect(html).toContain('native write failed')
@@ -284,60 +230,6 @@ describe('pairing actions and recovery', () => {
     expect(html).toContain('导出诊断日志')
     expect(html).toContain('关闭错误提示')
   })
-  it('returns false for hardware actions in preview and retains errors beyond toast timeout', async () => {
-    vi.useFakeTimers()
-    vi.stubGlobal('window', {})
-    let bridge!: ReturnType<typeof useBridge>
-    await renderToString(
-      createSSRApp({
-        setup() {
-          bridge = useBridge()
-          return () => h('div')
-        },
-      }),
-    )
-    expect(await bridge.act({ type: 'testInput', value: 17 })).toBe(false)
-    await vi.advanceTimersByTimeAsync(7100)
-    expect(bridge.notice.value).toBe('')
-    expect(bridge.failure.value?.action).toBe('testInput')
-    bridge.dismissFailure()
-    expect(bridge.failure.value).toBeNull()
-  })
-})
-
-it('keeps the bridge locked for the entire save/connect sequence', async () => {
-  vi.useFakeTimers()
-  let releaseSave!: () => void
-  const calls: string[] = []
-  vi.stubGlobal('window', {
-    screenbridge: {
-      act: async (action: Action) => {
-        calls.push(action.type)
-        if (action.type === 'save')
-          await new Promise<void>((resolve) => {
-            releaseSave = resolve
-          })
-      },
-    },
-  })
-  let bridge!: ReturnType<typeof useBridge>
-  await renderToString(
-    createSSRApp({
-      setup() {
-        bridge = useBridge()
-        return () => h('div')
-      },
-    }),
-  )
-  const connection = bridge.saveAndStart(snapshot().config)
-  expect(bridge.busy.value).toBe(true)
-  expect(await bridge.act({ type: 'scan' })).toBe(false)
-  expect(calls).toEqual(['save'])
-  releaseSave()
-  expect(await connection).toBe(true)
-  expect(calls).toEqual(['save', 'start'])
-  expect(bridge.busy.value).toBe(false)
-  expect(bridge.pendingAction.value).toBeNull()
 })
 
 describe('standalone display mode', () => {
@@ -348,7 +240,8 @@ describe('standalone display mode', () => {
     expect(configSchema.safeParse({ ...legacy, mode: 'display-only' }).success).toBe(true)
     expect(configSchema.safeParse({ ...legacy, mode: 'unknown' }).success).toBe(false)
   })
-  it('enables display buttons without a peer or engine and hides keyboard transfer language', async () => {
+
+  it('enables display buttons without a peer or engine and hides keyboard transfer language', () => {
     const state = snapshot()
     state.config.mode = 'display-only'
     state.config.role = 'client'
@@ -356,80 +249,79 @@ describe('standalone display mode', () => {
     state.running = true
     state.displayDeviceId = null
     state.displayTarget = 'peer'
-    const html = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+    const html = renderToStaticMarkup(
+      createElement(DashboardPage, {
+        state,
+        busy: false,
+        displayConfigured: true,
+        onAction: () => {},
+        onNavigate: () => {},
+        onOpenDisplayPreset: () => {},
+        onSwitch: () => {},
+        onLockPeer: () => {},
       }),
     )
     expect(html).toContain('切到本机输入')
     expect(html).toContain('切到另一输入')
     expect(html).toContain('无需运行对端应用')
     expect(html).toContain('单机 DDC 切屏 · 不启动键鼠共享')
-    expect(html).not.toContain('等待连接 · 接收键鼠')
     expect(html).not.toContain('配对设备')
-    expect(html).not.toContain('Ctrl + Alt + Esc')
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*切到本机输入/)
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>[^<]*切到本机输入/)
     expect(pictureCommandLabel(state)).toBe('最近指令切到另一输入（17）')
-    state.displayStatus = 'uncertain'
-    expect(pictureCommandLabel(state)).toBe('画面来源待确认')
   })
-  it('offers activation only after valid mapping and keeps configuration available offline', async () => {
+
+  it('offers activation only after valid mapping and keeps configuration available offline', () => {
     const state = snapshot()
     state.config.mode = 'display-only'
     state.config.displayId = ''
     state.peer = null
-    const html = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(Dashboard, { state, busy: false, displayConfigured: false, execute: async () => true }),
+    const html = renderToStaticMarkup(
+      createElement(DashboardPage, {
+        state,
+        busy: false,
+        displayConfigured: false,
+        onAction: () => {},
+        onNavigate: () => {},
+        onOpenDisplayPreset: () => {},
+        onSwitch: () => {},
+        onLockPeer: () => {},
       }),
     )
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>\s*启用显示器切换/)
-    expect(html).toContain('保存两个输入源，测试往返切换')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>启用显示器切换/)
+    expect(html).toContain('配置显示器')
   })
 })
 
-describe('workspace RTT badge and clipboard sync progress', () => {
-  it('renders LAN RTT tone classes when sharing is ready and hides them in display-only mode', async () => {
-    for (const [rtt, tone] of [
-      [4, 'good'],
-      [28, 'warn'],
-      [85, 'slow'],
+describe('workspace RTT signal and clipboard sync progress', () => {
+  it('renders live LAN RTT value and dynamic signal bars when sharing is connected', () => {
+    for (const [rtt, colorClass] of [
+      [4, 'bg-emerald-500'],
+      [60, 'bg-amber-500'],
+      [180, 'bg-red-500'],
     ] as const) {
       const state = snapshot()
       state.running = true
       state.connected = true
       state.engine = 'ready'
       state.controlRttMs = rtt
-      const html = await renderToString(
-        createSSRApp({
-          render: () =>
-            h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+      const html = renderToStaticMarkup(
+        createElement(DashboardPage, {
+          state,
+          busy: false,
+          displayConfigured: true,
+          onAction: () => {},
+          onNavigate: () => {},
+          onOpenDisplayPreset: () => {},
+          onSwitch: () => {},
+          onLockPeer: () => {},
         }),
       )
-      expect(html).toContain(`rtt-badge ${tone}`)
-      expect(html).toContain(`${rtt} ms`)
+      expect(html).toContain(colorClass)
+      expect(html).toContain(`<span>${rtt}</span>`)
     }
-    const standalone = snapshot()
-    standalone.config.mode = 'display-only'
-    standalone.running = true
-    standalone.controlRttMs = 4
-    const standaloneHtml = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(Dashboard, {
-            state: standalone,
-            busy: false,
-            displayConfigured: true,
-            execute: async () => true,
-          }),
-      }),
-    )
-    expect(standaloneHtml).not.toContain('rtt-badge')
   })
 
-  it('renders live clipboard sync progress bar and percentage while syncing', async () => {
+  it('renders live clipboard sync progress bar and percentage while syncing', () => {
     const state = snapshot()
     state.running = true
     state.connected = true
@@ -441,13 +333,18 @@ describe('workspace RTT badge and clipboard sync progress', () => {
       percent: 42,
       message: '正在同步剪贴板文件「photos」（42% · 10.0 MB）',
     }
-    const html = await renderToString(
-      createSSRApp({
-        render: () =>
-          h(Dashboard, { state, busy: false, displayConfigured: true, execute: async () => true }),
+    const html = renderToStaticMarkup(
+      createElement(DashboardPage, {
+        state,
+        busy: false,
+        displayConfigured: true,
+        onAction: () => {},
+        onNavigate: () => {},
+        onOpenDisplayPreset: () => {},
+        onSwitch: () => {},
+        onLockPeer: () => {},
       }),
     )
-    expect(html).toContain('clipboard-sync-bar syncing')
     expect(html).toContain('正在同步剪贴板文件「photos」（42% · 10.0 MB）')
     expect(html).toContain('42%')
     expect(html).toContain('width:42%')

@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
+
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [tailwindcss()],
+  esbuild: {
+    jsx: 'automatic',
+  },
   base: './',
   server: { port: 5174, strictPort: true, watch: { usePolling: true, interval: 300 } },
   test: { include: ['tests/**/*.test.ts'] },
