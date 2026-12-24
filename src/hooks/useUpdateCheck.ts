@@ -35,7 +35,7 @@ export function useUpdateCheck(currentVersion: string) {
     setState({ status: 'checking' })
     try {
       if (isTauri()) {
-        const inApp = await checkInAppUpdate()
+        const inApp = await checkInAppUpdate(currentVersion)
         if (request.signal.aborted) return
         if (inApp) {
           setState({ status: 'checked', result: inApp })

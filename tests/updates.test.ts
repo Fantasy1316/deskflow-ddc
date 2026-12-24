@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
-import { checkForUpdates, compareVersions, latestReleaseApi } from '../src/transport/updates'
+import {
+  checkForUpdates,
+  checkInAppUpdate,
+  compareVersions,
+  latestReleaseApi,
+} from '../src/transport/updates'
 import { useUpdateCheck } from '../src/composables/useUpdateCheck'
 import config from '../src-tauri/tauri.conf.json'
 
@@ -217,5 +222,67 @@ describe('update check lifecycle', () => {
     expect(state.value.status).toBe('checking')
     await check()
     expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it('returns current without hitting GitHub API when in-app updater confirms latest version', async () => {
+    const invokeMock = vi.fn().mockResolvedValue({
+      available: false,
+      supported: true,
+      version: null,
+      notes: null,
+      publishedAt: null,
+    })
+    vi.stubGlobal('isTauri', true)
+    vi.stubGlobal('window', {
+      isTauri: true,
+      __TAURI_INTERNALS__: { invoke: invokeMock },
+    })
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+
+    const result = await checkInAppUpdate('v0.5.0')
+    expect(result).toEqual({
+      status: 'current',
+      version: '0.5.0',
+      notes: '',
+      publishedAt: null,
+      canInstall: false,
+    })
+    expect(invokeMock).toHaveBeenCalledWith('check_app_update', {}, undefined)
+
+    const { state, check } = updateCheck()
+    await check()
+    expect(state.value).toEqual({
+      status: 'checked',
+      result: {
+        status: 'current',
+        version: '0.3.0',
+        notes: '',
+        publishedAt: null,
+        canInstall: false,
+      },
+    })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('falls back to GitHub API when in-app updater is unsupported or fails', async () => {
+    const invokeMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        available: false,
+        supported: false,
+        version: null,
+        notes: null,
+        publishedAt: null,
+      })
+      .mockRejectedValueOnce(new Error('manifest unavailable'))
+    vi.stubGlobal('isTauri', true)
+    vi.stubGlobal('window', {
+      isTauri: true,
+      __TAURI_INTERNALS__: { invoke: invokeMock },
+    })
+
+    expect(await checkInAppUpdate('0.5.0')).toBeNull()
+    expect(await checkInAppUpdate('0.5.0')).toBeNull()
   })
 })

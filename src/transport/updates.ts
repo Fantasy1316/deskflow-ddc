@@ -29,11 +29,21 @@ interface InAppUpdateInfo {
   publishedAt: string | null
 }
 
-export async function checkInAppUpdate(): Promise<UpdateResult | null> {
+export async function checkInAppUpdate(currentVersion: string): Promise<UpdateResult | null> {
   if (!isTauri()) return null
   try {
     const info = await invoke<InAppUpdateInfo>('check_app_update')
-    if (!info.supported || !info.available || !info.version) return null
+    if (!info.supported) return null
+    if (!info.available) {
+      return {
+        status: 'current',
+        version: currentVersion.replace(/^v/, ''),
+        notes: '',
+        publishedAt: null,
+        canInstall: false,
+      }
+    }
+    if (!info.version) return null
     const date = info.publishedAt ? Date.parse(info.publishedAt) : NaN
     return {
       status: 'available',
