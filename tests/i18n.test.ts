@@ -1,7 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { isEnglish, locale, setLocale, t, toggleLocale } from '../src/i18n'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  getLocalePreference,
+  isEnglish,
+  locale,
+  setLocale,
+  setLocalePreference,
+  t,
+  toggleLocale,
+} from '../src/i18n'
 import { enMessages } from '../src/i18n/en'
 import { translateRuntimeMessage } from '../src/i18n/runtime-messages'
 import { diagnoseDdcIssue } from '../src/shared/ddc-diagnosis'
@@ -30,7 +38,26 @@ function extractPlaceholders(text: string): string[] {
 
 describe('i18n', () => {
   afterEach(() => {
+    vi.unstubAllGlobals()
     setLocale('zh-CN')
+  })
+
+  it('supports system-follow locale preference and resolves navigator.language', () => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('navigator', { language: 'en-US', languages: ['en-US'] })
+    setLocalePreference('system')
+    expect(getLocalePreference()).toBe('system')
+    expect(locale.value).toBe('en')
+    expect(isEnglish.value).toBe(true)
+
+    vi.stubGlobal('navigator', { language: 'zh-CN', languages: ['zh-CN'] })
+    setLocalePreference('system')
+    expect(locale.value).toBe('zh-CN')
+    expect(isEnglish.value).toBe(false)
+
+    setLocale('en')
+    expect(getLocalePreference()).toBe('en')
+    expect(locale.value).toBe('en')
   })
 
   it('defaults to zh-CN in Node/test environments and toggles cleanly', () => {

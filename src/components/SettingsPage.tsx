@@ -26,7 +26,13 @@ import {
 } from './ui/primitives'
 import { useConfigDraft } from '../hooks/useConfigDraft'
 import { useTheme, type ThemePreference } from '../hooks/useTheme'
-import { setLocale, t, useLocale, type Locale } from '../i18n'
+import {
+  setLocalePreference,
+  t,
+  useLocale,
+  useLocalePreference,
+  type LocalePreference,
+} from '../i18n'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import type { Action, Config, ModifierMapping, OperationMode, ScreenSide, Snapshot, StartupPreferences } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
@@ -154,6 +160,7 @@ export function SettingsPage({
   onAction,
 }: SettingsPageProps) {
   const currentLocale = useLocale()
+  const localePreference = useLocalePreference()
   const { themePreference, setThemePreference } = useTheme()
   const { draft, patch, value, reset, dirty } = useConfigDraft(state.config)
 
@@ -259,9 +266,10 @@ export function SettingsPage({
         <Card>
           <SettingRow title={t('界面语言')}>
             <FlatSelect
-              value={currentLocale}
-              onValueChange={(v) => setLocale(v as Locale)}
+              value={localePreference}
+              onValueChange={(v) => setLocalePreference(v as LocalePreference)}
               options={[
+                { value: 'system', label: t('跟随系统') },
                 { value: 'zh-CN', label: '简体中文' },
                 { value: 'en', label: 'English' },
               ]}

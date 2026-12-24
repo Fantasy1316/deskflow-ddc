@@ -764,6 +764,7 @@ fn sync_lock_shortcut(app: tauri::AppHandle, runtime: Arc<Runtime>) {
     });
 }
 pub fn run() {
+    crate::i18n::init_system_locale();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if !args.iter().any(|argument| argument == "--autostart") { show(app); }
