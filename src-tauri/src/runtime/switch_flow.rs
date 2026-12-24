@@ -20,6 +20,35 @@ impl Runtime {
             }
         }))
     }
+    /// Best-effort pre-wake of the target computer's display output before
+    /// sending a DDC input switch so the target GPU restores its video clock.
+    /// Never blocks or aborts switching when the peer runs an older version.
+    async fn pre_wake_target(&self, link: &Link, target: &str) {
+        let local_id = self.snapshot().await.device_id;
+        let is_local = target == local_id;
+        let result = if is_local {
+            self.platform.wake_display().await
+        } else {
+            link.session
+                .request("wake-display", Value::Null, Duration::from_millis(1200))
+                .await
+                .map(|_| ())
+        };
+        self.trace(
+            "display.preWake",
+            json!({
+                "target": target,
+                "local": is_local,
+                "ok": result.is_ok(),
+                "error": result.as_ref().err().map(|e| e.to_string()),
+            }),
+        )
+        .await;
+        if result.is_ok() {
+            #[cfg(not(test))]
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
     pub(super) async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
         let initial = self.snapshot().await;
         // A read reply may be stale, cached or connection-specific. It is not
@@ -32,6 +61,10 @@ impl Runtime {
             .display_device_id
             .as_ref()
             .context("尚未确定外接屏的画面来源")?;
+        if source != target {
+            self.pre_wake_target(link, target).await;
+            ensure!(self.current(link), "共享会话已结束");
+        }
         if let Some(ddc_owner) = initial.peer_ddc_owner() {
             let switching_from_inactive = source != &ddc_owner;
             let result = self
@@ -1026,6 +1059,11 @@ mod tests {
                                     payload,
                                 } = next
                                 {
+                                    if method == "wake-display" {
+                                        assert!(payload.is_null());
+                                        replying.reply(id, Ok(json!(true))).await.unwrap();
+                                        continue;
+                                    }
                                     if writes {
                                         // Both endpoints receive one fixed
                                         // target, whichever endpoint is first.
@@ -1175,6 +1213,10 @@ mod tests {
                         payload,
                     } = next
                     {
+                        if method == "wake-display" {
+                            replying.reply(id, Ok(json!(true))).await.unwrap();
+                            continue;
+                        }
                         assert_eq!(
                             method, "set-input",
                             "DDC must never run signal output actions"
@@ -1392,5 +1434,39 @@ mod tests {
                 .unwrap();
             remote.close();
         }
+    }
+
+    #[tokio::test]
+    async fn pre_wake_target_wakes_remote_and_local_displays_and_ignores_unsupported_peer() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+        let local_id = runtime.snapshot().await.device_id;
+        let peer_id = uuid::Uuid::new_v4().to_string();
+        let (remote, mut requests) =
+            super::super::pointer_bridge::tests::attach_with_requests(&runtime).await;
+        let link = runtime.link.lock().await.clone().unwrap();
+
+        // 1. Remote target: sends wake-display RPC and tolerates an older peer returning an error.
+        let responder = tokio::spawn(async move {
+            let mut saw_wake = false;
+            if let Some(Incoming::Request { id, method, .. }) = requests.recv().await {
+                if method == "wake-display" {
+                    saw_wake = true;
+                    let _ = remote.reply(id, Err(anyhow::anyhow!("未知控制指令"))).await;
+                }
+            }
+            remote.close();
+            saw_wake
+        });
+        runtime.pre_wake_target(&link, &peer_id).await;
+        assert!(
+            responder.await.unwrap(),
+            "expected wake-display RPC for remote target"
+        );
+        assert_eq!(runtime.platform.wake_display_calls(), 0);
+
+        // 2. Local target: wakes local display directly without sending a remote RPC.
+        runtime.pre_wake_target(&link, &local_id).await;
+        assert_eq!(runtime.platform.wake_display_calls(), 1);
     }
 }

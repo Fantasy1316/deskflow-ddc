@@ -457,7 +457,7 @@ esac
                                 }))
                             }
                         }
-                        "land-pointer" => Ok(json!(true)),
+                        "land-pointer" | "wake-display" => Ok(json!(true)),
                         _ => panic!("Unexpected request: {method}"),
                     };
                     if replying.reply(id, result).await.is_err() {

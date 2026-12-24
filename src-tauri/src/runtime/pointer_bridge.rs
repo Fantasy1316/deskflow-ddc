@@ -1370,6 +1370,10 @@ pub(super) mod tests {
                         payload,
                     } = next
                     {
+                        if method == "wake-display" {
+                            remote.reply(id, Ok(json!(true))).await.unwrap();
+                            continue;
+                        }
                         assert_eq!(method, "set-input");
                         assert_eq!(payload, json!(target));
                         let result = if !local_first || retry_fails {
@@ -1480,6 +1484,10 @@ pub(super) mod tests {
                                 payload,
                             } = next
                             {
+                                if method == "wake-display" {
+                                    remote.reply(id, Ok(json!(true))).await.unwrap();
+                                    continue;
+                                }
                                 assert_eq!(method, "set-input");
                                 assert_eq!(payload, json!(expected));
                                 assert_eq!(
@@ -1567,6 +1575,10 @@ pub(super) mod tests {
                     payload,
                 } = incoming
                 {
+                    if method == "wake-display" {
+                        remote.reply(id, Ok(json!(true))).await.unwrap();
+                        continue;
+                    }
                     assert_eq!(method, "set-input");
                     assert_eq!(payload, json!(target));
                     remote.reply(id, Ok(json!(true))).await.unwrap();

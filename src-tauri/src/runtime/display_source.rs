@@ -1148,6 +1148,7 @@ exit 9
                                 gets_clone.fetch_add(1, Ordering::AcqRel);
                                 json!(peer_id)
                             }
+                            "wake-display" => json!(true),
                             "set-input" => {
                                 targets_clone
                                     .lock()

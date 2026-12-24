@@ -385,6 +385,7 @@ mod tests {
                                 read if read <= unavailable => Value::Null,
                                 _ => json!("receiver"),
                             },
+                            "wake-display" => json!(true),
                             "set-input" => {
                                 assert_eq!(payload, json!("receiver"));
                                 written.fetch_add(1, Ordering::AcqRel);
@@ -569,6 +570,7 @@ mod tests {
                             }
                             json!(true)
                         }
+                        "wake-display" => json!(true),
                         _ => panic!("Unexpected RPC: {method}"),
                     };
                     remote.reply(id, Ok(reply)).await.unwrap();

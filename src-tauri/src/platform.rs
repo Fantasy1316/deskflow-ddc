@@ -13,6 +13,8 @@ pub struct Platform {
     windows: Mutex<Option<WindowsHelper>>,
     #[cfg(all(test, target_os = "macos"))]
     return_samples: std::sync::Mutex<std::collections::VecDeque<Option<crate::pointer::Point>>>,
+    #[cfg(test)]
+    wake_calls: std::sync::atomic::AtomicUsize,
 }
 struct WindowsHelper {
     child: Child,
@@ -29,6 +31,8 @@ impl Platform {
             // supply deterministic samples and helper fixtures record writes.
             #[cfg(all(test, target_os = "macos"))]
             return_samples: std::sync::Mutex::new(std::collections::VecDeque::new()),
+            #[cfg(test)]
+            wake_calls: std::sync::atomic::AtomicUsize::new(0),
         }
     }
     pub async fn run(&self, file: PathBuf, args: &[String]) -> Result<String> {
@@ -144,6 +148,27 @@ impl Platform {
         }
         #[cfg(not(windows))]
         bail!("仅支持锁定 Windows 接收端")
+    }
+    #[cfg(test)]
+    pub(crate) fn wake_display_calls(&self) -> usize {
+        self.wake_calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// Best-effort local display wake before a DDC input switch so the target
+    /// GPU restores its video clock and the monitor's Auto-Switch will not
+    /// bounce back to the previous input.
+    pub async fn wake_display(&self) -> Result<()> {
+        #[cfg(test)]
+        {
+            self.wake_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            return Ok(());
+        }
+        #[cfg(not(test))]
+        {
+            tokio::task::spawn_blocking(wake_display_native)
+                .await
+                .context("唤醒显示输出任务异常")?
+        }
     }
     pub(crate) fn mac_ddc_helper(&self) -> PathBuf {
         self.resources.join(if cfg!(target_arch = "x86_64") {
@@ -519,6 +544,130 @@ fn parse_input(output: &str) -> Option<u16> {
         return None;
     }
     value.parse().ok()
+}
+
+#[cfg(all(not(test), target_os = "macos"))]
+fn wake_display_native() -> Result<()> {
+    use std::ffi::{c_char, c_void};
+
+    type CFStringRef = *const c_void;
+    type IOPMAssertionID = u32;
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    const K_IOPM_USER_ACTIVE_LOCAL: u32 = 0;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            c_str: *const c_char,
+            encoding: u32,
+        ) -> CFStringRef;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[link(name = "IOKit", kind = "framework")]
+    extern "C" {
+        fn IOPMAssertionDeclareUserActivity(
+            assertion_name: CFStringRef,
+            user_type: u32,
+            assertion_id: *mut IOPMAssertionID,
+        ) -> i32;
+        fn IOPMAssertionRelease(assertion_id: IOPMAssertionID) -> i32;
+    }
+
+    let name = b"Deskflow DDC display pre-wake\0";
+    unsafe {
+        let cf_name =
+            CFStringCreateWithCString(std::ptr::null(), name.as_ptr().cast(), K_CF_STRING_ENCODING_UTF8);
+        ensure!(!cf_name.is_null(), "创建唤醒描述字符串失败");
+        let mut assertion_id: IOPMAssertionID = 0;
+        let ret = IOPMAssertionDeclareUserActivity(
+            cf_name,
+            K_IOPM_USER_ACTIVE_LOCAL,
+            &mut assertion_id,
+        );
+        CFRelease(cf_name);
+        ensure!(ret == 0, "macOS 唤醒显示输出失败（0x{ret:08x}）");
+        if assertion_id != 0 {
+            let _ = IOPMAssertionRelease(assertion_id);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(not(test), windows))]
+fn wake_display_native() -> Result<()> {
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
+    const INPUT_MOUSE: u32 = 0;
+    const MOUSEEVENTF_MOVE: u32 = 0x0001;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct MouseInput {
+        dx: i32,
+        dy: i32,
+        mouse_data: u32,
+        dw_flags: u32,
+        time: u32,
+        dw_extra_info: usize,
+    }
+
+    #[repr(C)]
+    struct Input {
+        r#type: u32,
+        #[cfg(target_pointer_width = "64")]
+        _pad: u32,
+        mi: MouseInput,
+        // Ensure union size matches Win32 INPUT (40 bytes on x64, 28 bytes on x86).
+        _tail: [usize; 1],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetThreadExecutionState(es_flags: u32) -> u32;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SendInput(c_inputs: u32, p_inputs: *const std::ffi::c_void, cb_size: i32) -> u32;
+    }
+
+    unsafe {
+        let prev = SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        ensure!(prev != 0, "Windows 唤醒显示输出失败");
+        let input = Input {
+            r#type: INPUT_MOUSE,
+            #[cfg(target_pointer_width = "64")]
+            _pad: 0,
+            mi: MouseInput {
+                dx: 0,
+                dy: 0,
+                mouse_data: 0,
+                dw_flags: MOUSEEVENTF_MOVE,
+                time: 0,
+                dw_extra_info: 0,
+            },
+            _tail: [0],
+        };
+        let _ = SendInput(
+            1,
+            (&input as *const Input).cast(),
+            std::mem::size_of::<Input>() as i32,
+        );
+    }
+    Ok(())
+}
+
+#[cfg(all(not(test), not(any(target_os = "macos", windows))))]
+fn wake_display_native() -> Result<()> {
+    let _ = std::process::Command::new("xset")
+        .args(["dpms", "force", "on"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    Ok(())
 }
 
 #[cfg(test)]

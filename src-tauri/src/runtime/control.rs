@@ -1294,6 +1294,18 @@ impl Runtime {
                     "commandAccepted":true,"pictureVerified":false}),
                 )
             }
+            "wake-display" => {
+                let s = self.snapshot().await;
+                ensure!(s.connected && self.current(link), "共享会话已结束");
+                let result = self.platform.wake_display().await;
+                self.trace(
+                    "display.preWakeHandled",
+                    json!({"ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string())}),
+                )
+                .await;
+                result?;
+                Ok(json!(true))
+            }
             "land-pointer" => {
                 let _effects = self.effects.lock().await;
                 let s = self.snapshot().await;

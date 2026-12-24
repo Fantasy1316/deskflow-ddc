@@ -654,6 +654,10 @@ mod tests {
                         payload,
                     } = event
                     {
+                        if method == "wake-display" {
+                            replying.reply(id, Ok(json!(true))).await.unwrap();
+                            continue;
+                        }
                         assert_eq!(
                             method, "set-input",
                             "The receiver must not be asked to detect or relay the shortcut"
