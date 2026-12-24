@@ -89,31 +89,61 @@ impl Runtime {
         };
         let first = self.attempt_display_input(link, source, target).await;
         ensure!(self.current(link), "共享会话已结束");
-        let result = if let Some(alternate) = alternate {
-            self.trace(
-                if first.is_ok() {
-                    "display.unverifiedRetry"
-                } else {
-                    "display.failedRetry"
-                },
-                json!({"source":alternate,"target":target,
-                    "firstCommandAccepted":first.is_ok(),"pictureVerified":false,
-                    "firstError":first.as_ref().err().map(|e|e.to_string())}),
-            )
-            .await;
-            // A successful API call proves bus acceptance, not a visible picture.
-            // The inactive input may silently ignore it. Send the SAME target
-            // once through the other endpoint, even after an accepted command.
-            // Do not infer a second toggle from a VCP read or keyboard ownership.
-            if first.is_ok() {
-                tokio::time::sleep(Duration::from_millis(250)).await;
+        let confirmed_single = {
+            let mut i = self.inner.lock().await;
+            if first.is_err() {
+                i.ddc_single_write_confirmed.remove(source);
+                i.ddc_last_write = Some((source.clone(), false));
+                0
+            } else {
+                let count = i
+                    .ddc_single_write_confirmed
+                    .get(source)
+                    .copied()
+                    .unwrap_or(0);
+                i.ddc_last_write = Some((source.clone(), true));
+                count
             }
-            ensure!(self.current(link), "共享会话已结束");
-            let second = self.attempt_display_input(link, &alternate, target).await;
-            match (first, second) {
-                (Ok(()), _) | (_, Ok(())) => Ok(()),
-                (Err(first), Err(second)) => Err(second)
-                    .with_context(|| format!("首次输入源写入失败：{first}；另一端重试也失败")),
+        };
+        let result = if let Some(alternate) = alternate {
+            if first.is_ok() && confirmed_single >= 2 {
+                self.trace(
+                    "display.supplementarySkipped",
+                    json!({
+                        "source": source,
+                        "alternate": alternate,
+                        "target": target,
+                        "confirmedCount": confirmed_single,
+                    }),
+                )
+                .await;
+                Ok(())
+            } else {
+                self.trace(
+                    if first.is_ok() {
+                        "display.unverifiedRetry"
+                    } else {
+                        "display.failedRetry"
+                    },
+                    json!({"source":alternate,"target":target,
+                        "firstCommandAccepted":first.is_ok(),"pictureVerified":false,
+                        "firstError":first.as_ref().err().map(|e|e.to_string())}),
+                )
+                .await;
+                // A successful API call proves bus acceptance, not a visible picture.
+                // The inactive input may silently ignore it. Send the SAME target
+                // once through the other endpoint until readback proves this
+                // direction switches reliably on the first command.
+                if first.is_ok() {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                ensure!(self.current(link), "共享会话已结束");
+                let second = self.attempt_display_input(link, &alternate, target).await;
+                match (first, second) {
+                    (Ok(()), _) | (_, Ok(())) => Ok(()),
+                    (Err(first), Err(second)) => Err(second)
+                        .with_context(|| format!("首次输入源写入失败：{first}；另一端重试也失败")),
+                }
             }
         } else {
             first
@@ -1468,5 +1498,85 @@ mod tests {
         // 2. Local target: wakes local display directly without sending a remote RPC.
         runtime.pre_wake_target(&link, &local_id).await;
         assert_eq!(runtime.platform.wake_display_calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn adaptive_ddc_skips_redundant_supplementary_write_after_verified_readbacks() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+        let local_id = runtime.snapshot().await.device_id;
+        let peer_id = uuid::Uuid::new_v4().to_string();
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.connected = true;
+            i.state.config.display_id = "external".into();
+            i.state.config.local_input = Some(3);
+            i.state.config.peer_input = Some(1);
+            i.state.display_device_id = Some(local_id.clone());
+            i.state.last_display_device_id = Some(local_id.clone());
+            i.state.display_status = "known".into();
+            i.state.peer = Some(Peer {
+                id: peer_id.clone(),
+                name: "Receiver".into(),
+                platform: "win32".into(),
+                fingerprint: "a".repeat(64),
+                file_transfer: false,
+                lock_control: false,
+                input_configured: true,
+                retained_display: false,
+                modifier_mapping: ModifierMapping::Original,
+            });
+        }
+        let native = runtime.platform.resources.join("native/bin");
+        std::fs::create_dir_all(&native).unwrap();
+        let ddc = runtime.platform.mac_ddc_helper();
+        std::fs::write(&ddc, "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n").unwrap();
+        std::fs::set_permissions(&ddc, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let (remote, mut requests) =
+            super::super::pointer_bridge::tests::attach_with_requests(&runtime).await;
+        let link = runtime.link.lock().await.clone().unwrap();
+        let remote_writes = Arc::new(AtomicU64::new(0));
+        let remote_writes_clone = remote_writes.clone();
+        let replying = remote.clone();
+        let receiver = tokio::spawn(async move {
+            while let Some(next) = requests.recv().await {
+                if let Incoming::Request { id, method, .. } = next {
+                    if method == "set-input" {
+                        remote_writes_clone.fetch_add(1, Ordering::AcqRel);
+                    }
+                    let _ = replying.reply(id, Ok(json!(true))).await;
+                }
+            }
+        });
+
+        // 1. Before 2 verified readbacks, supplementary write is still sent to alternate.
+        runtime.write_display_with_retry(&link, &peer_id).await.unwrap();
+        assert_eq!(remote_writes.load(Ordering::Acquire), 1);
+
+        // 2. Once 2 readbacks confirm single-write reliability for this source, skip supplementary write.
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.display_device_id = Some(local_id.clone());
+            i.ddc_single_write_confirmed.insert(local_id.clone(), 2);
+        }
+        runtime.write_display_with_retry(&link, &peer_id).await.unwrap();
+        assert_eq!(
+            remote_writes.load(Ordering::Acquire),
+            1,
+            "verified source should skip redundant 250ms supplementary write"
+        );
+
+        // 3. Clearing confirmation (e.g. after readback bounce/timeout) restores supplementary write.
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.display_device_id = Some(local_id.clone());
+            i.ddc_single_write_confirmed.remove(&local_id);
+        }
+        runtime.write_display_with_retry(&link, &peer_id).await.unwrap();
+        assert_eq!(remote_writes.load(Ordering::Acquire), 2);
+
+        remote.close();
+        receiver.await.unwrap();
     }
 }

@@ -593,6 +593,8 @@ pub(super) mod tests {
                 diagnostic_line: None,
                 short_pin: ShortPin::generate(),
                 pending_short_pin: None,
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
+                ddc_last_write: None,
             }),
             platform: Platform::new(directory.join("no-native-binaries")),
             discovery: Mutex::new(None),

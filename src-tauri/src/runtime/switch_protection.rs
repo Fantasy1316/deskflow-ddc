@@ -279,6 +279,17 @@ impl Runtime {
         } else {
             None
         };
+        if link.is_some() && !signal && accepted {
+            let mut i = self.inner.lock().await;
+            if let Some((source, first_ok)) = i.ddc_last_write.take() {
+                if observed && first_ok {
+                    let entry = i.ddc_single_write_confirmed.entry(source).or_insert(0);
+                    *entry = (*entry).saturating_add(1).min(2);
+                } else {
+                    i.ddc_single_write_confirmed.remove(&source);
+                }
+            }
+        }
         if let Some(actual) = reverted_source.as_ref() {
             let mut i = self.inner.lock().await;
             if link.is_some() {

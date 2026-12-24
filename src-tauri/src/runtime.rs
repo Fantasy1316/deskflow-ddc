@@ -283,8 +283,17 @@ struct Inner {
     diagnostic_line: Option<(String, u64, std::time::Instant)>,
     short_pin: ShortPin,
     pending_short_pin: Option<String>,
+    /// Per-source count of consecutive readback-verified single-write DDC switches
+    /// in the current session. Once >= 2, redundant 250ms supplementary writes to
+    /// the alternate endpoint are skipped when the primary write succeeds.
+    ddc_single_write_confirmed: std::collections::HashMap<String, u8>,
+    ddc_last_write: Option<(String, bool)>,
 }
 impl Inner {
+    fn reset_ddc_write_learning(&mut self) {
+        self.ddc_single_write_confirmed.clear();
+        self.ddc_last_write = None;
+    }
     fn sync_short_pin(&mut self) {
         self.state.short_pairing_code = Some(self.short_pin.code.clone());
         self.state.short_pairing_expires_at = Some(self.short_pin.expires_at_ms);
@@ -298,6 +307,7 @@ impl Inner {
         self.store.set_pairing(code.clone())?;
         self.diagnostics.protect(code.clone());
         self.state.pairing_changed(code);
+        self.reset_ddc_write_learning();
         Ok(())
     }
 }
@@ -400,6 +410,8 @@ impl Runtime {
                 diagnostic_line: None,
                 short_pin,
                 pending_short_pin: None,
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
+                ddc_last_write: None,
             }),
             platform: Platform::new(resources),
             discovery: Mutex::new(None),
@@ -1064,6 +1076,7 @@ impl Runtime {
             i.state.listening = false;
             i.state.connected = false;
             i.pending_short_pin = None;
+            i.reset_ddc_write_learning();
         }
         if let Some(discovery) = self.discovery.lock().await.as_mut() {
             discovery.stop_advertising();
