@@ -218,6 +218,40 @@ pub(crate) fn is_socket_failure(line: &str) -> bool {
     .iter()
     .any(|message| lower.contains(message))
 }
+async fn read_lossy_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+    max_len: usize,
+) -> std::io::Result<Option<String>> {
+    use tokio::io::AsyncBufReadExt;
+    buf.clear();
+    loop {
+        let avail = reader.fill_buf().await?;
+        if avail.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            return Ok(Some(String::from_utf8_lossy(buf).into_owned()));
+        }
+        if let Some(pos) = avail.iter().position(|&b| b == b'\n') {
+            let take = max_len.saturating_sub(buf.len()).min(pos);
+            buf.extend_from_slice(&avail[..take]);
+            reader.consume(pos + 1);
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            return Ok(Some(String::from_utf8_lossy(buf).into_owned()));
+        }
+        let take = max_len.saturating_sub(buf.len()).min(avail.len());
+        buf.extend_from_slice(&avail[..take]);
+        let len = avail.len();
+        reader.consume(len);
+    }
+}
+
 fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
     if native_shortcut {
         if let Some(host) = shortcut_marker(&line) {
@@ -596,12 +630,13 @@ impl Engine {
             #[cfg(unix)]
             let reloaded = reloaded.clone();
             tokio::spawn(async move {
-                let mut framed = tokio_util::codec::FramedRead::new(
-                    pipe,
-                    tokio_util::codec::LinesCodec::new_with_max_length(16384),
-                );
-                use futures_util::StreamExt;
-                while let Some(Ok(line)) = framed.next().await {
+                use tokio::io::BufReader;
+                let mut reader = BufReader::new(pipe);
+                let mut buf = Vec::with_capacity(512);
+                // Decode lines lossily so non-UTF-8 paths (e.g. GBK Windows
+                // usernames in Deskflow startup logs) never kill the stdout
+                // reader and drop subsequent screen-switch transitions.
+                while let Ok(Some(line)) = read_lossy_line(&mut reader, &mut buf, 16384).await {
                     #[cfg(unix)]
                     if line.trim_end().ends_with("INFO: reloaded configuration") {
                         reloaded.send_modify(|revision| *revision = revision.wrapping_add(1));
@@ -1693,5 +1728,39 @@ while True:
             .unwrap();
         assert!(child.id().is_none());
         assert!(child.try_wait().unwrap().is_some());
+    }
+    #[tokio::test]
+    async fn read_lossy_line_survives_gbk_paths_and_overlong_lines() {
+        use tokio::io::BufReader;
+        // GBK bytes for "李华" (\xc0\xee\xbb\xaa) followed by a valid switch line.
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"INFO: loading config C:\\Users\\\xc0\xee\xbb\xaa\\cfg.toml\r\n");
+        raw.extend_from_slice(&vec![b'x'; 200]);
+        raw.extend_from_slice(b"\nINFO: switch from \"sb-1\" to \"sb-2\"\r\n");
+        let mut reader = BufReader::new(std::io::Cursor::new(raw));
+        let mut buf = Vec::new();
+
+        let first = read_lossy_line(&mut reader, &mut buf, 64)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(first.contains("loading config"));
+        assert!(first.contains('\u{FFFD}'));
+
+        let overlong = read_lossy_line(&mut reader, &mut buf, 64)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(overlong.len(), 64);
+
+        let third = read_lossy_line(&mut reader, &mut buf, 64)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(third, "INFO: switch from \"sb-1\" to \"sb-2\"");
+        assert!(read_lossy_line(&mut reader, &mut buf, 64)
+            .await
+            .unwrap()
+            .is_none());
     }
 }

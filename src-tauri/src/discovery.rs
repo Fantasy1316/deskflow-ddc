@@ -96,6 +96,13 @@ impl Discovery {
                     if uuid::Uuid::parse_str(id).is_err() {
                         continue;
                     }
+                    let mut addresses: Vec<IpAddr> = info
+                        .get_addresses()
+                        .iter()
+                        .copied()
+                        .filter(usable)
+                        .collect();
+                    sort_ipv4_first(&mut addresses);
                     let device = Device {
                         id: id.into(),
                         name: info
@@ -105,12 +112,7 @@ impl Discovery {
                             .take(48)
                             .collect(),
                         hostname: info.get_hostname().trim_end_matches('.').into(),
-                        addresses: info
-                            .get_addresses()
-                            .iter()
-                            .copied()
-                            .filter(usable)
-                            .collect(),
+                        addresses,
                         port: info.get_port(),
                     };
                     found.insert(info.get_fullname().to_owned(), device);
@@ -140,13 +142,21 @@ fn usable(ip: &IpAddr) -> bool {
             _ => true,
         }
 }
+fn sort_ipv4_first(addresses: &mut [IpAddr]) {
+    addresses.sort_by_key(|ip| ip.is_ipv6());
+}
+fn sort_candidates_ipv4_first(items: &mut [Candidate]) {
+    items.sort_by_key(|c| (c.source != "cache", c.address.is_ipv6()));
+}
 pub fn local_addresses() -> Vec<IpAddr> {
-    if_addrs::get_if_addrs()
+    let mut addresses: Vec<IpAddr> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .map(|i| i.ip())
         .filter(usable)
-        .collect()
+        .collect();
+    sort_ipv4_first(&mut addresses);
+    addresses
 }
 #[derive(Clone, Debug)]
 pub struct Candidate {
@@ -197,6 +207,7 @@ pub fn immediate_candidates(
             "fallback",
         );
     }
+    sort_candidates_ipv4_first(&mut items);
     items
 }
 
@@ -215,10 +226,13 @@ pub async fn candidates(
         .await
         {
             for address in addresses {
-                append(&mut items, address, "hostname")
+                if usable(&address.ip()) {
+                    append(&mut items, address, "hostname");
+                }
             }
         }
     }
+    sort_candidates_ipv4_first(&mut items);
     ensure!(
         !items.is_empty(),
         "主机名解析和设备发现未找到地址，请填写备用 IP"
@@ -226,13 +240,15 @@ pub async fn candidates(
     Ok(items)
 }
 pub async fn connect(candidate: &Candidate) -> Result<TcpStream> {
-    tokio::time::timeout(
-        Duration::from_secs(2),
-        TcpStream::connect(candidate.address),
-    )
-    .await
-    .context("连接地址超时")?
-    .context("无法连接提供端")
+    let timeout = if candidate.address.is_ipv4() {
+        Duration::from_millis(3500)
+    } else {
+        Duration::from_secs(2)
+    };
+    tokio::time::timeout(timeout, TcpStream::connect(candidate.address))
+        .await
+        .context("连接地址超时")?
+        .context("无法连接提供端")
 }
 #[cfg(test)]
 mod tests {
@@ -325,5 +341,40 @@ mod tests {
         assert!(candidates(&Config::default(), Some(&pin), None, &[d])
             .await
             .is_err());
+    }
+    #[test]
+    fn immediate_candidates_prioritize_ipv4_before_ipv6_while_keeping_cache_first() {
+        let pin = Pin {
+            id: uuid::Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let c = Config {
+            fallback_ips: vec![
+                "2001:da8:a800:805:f2be:a70:2ecd:30e2".parse().unwrap(),
+                "10.5.27.174".parse().unwrap(),
+            ],
+            ..Config::default()
+        };
+        let d = Device {
+            id: pin.id.to_string(),
+            name: "Host".into(),
+            hostname: "host.local".into(),
+            addresses: vec![
+                "2001:da8:a800:805:bd69:19b7:c177:ebfe".parse().unwrap(),
+                "10.5.27.175".parse().unwrap(),
+            ],
+            port: c.control_port,
+        };
+        let all = immediate_candidates(&c, Some(&pin), Some("10.5.27.174".parse().unwrap()), &[d]);
+        let ips: Vec<String> = all.iter().map(|cand| cand.address.ip().to_string()).collect();
+        assert_eq!(
+            ips,
+            vec![
+                "10.5.27.174",
+                "10.5.27.175",
+                "2001:da8:a800:805:bd69:19b7:c177:ebfe",
+                "2001:da8:a800:805:f2be:a70:2ecd:30e2",
+            ]
+        );
     }
 }

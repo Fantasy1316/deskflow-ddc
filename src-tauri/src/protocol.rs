@@ -271,9 +271,25 @@ impl Wire {
             socket,
             codec: Codec::new(&pin_key, &client, &server, true)?,
         };
-        match wire.receive().await {
+        let Some(raw_line) = wire.socket.next().await else {
+            bail!("对端已断开");
+        };
+        let raw_line = raw_line.context("读取短配对码认证消息失败")?;
+        match wire.codec.open(&raw_line) {
             Ok(auth) if auth["kind"] == "pin-auth" => {}
-            _ => return Ok(HostHandshakeResult::PinMismatch),
+            _ => {
+                let _ = wire
+                    .socket
+                    .send(
+                        serde_json::json!({
+                            "kind": "error",
+                            "message": "短配对码错误，请核对提供端显示的 6 位数字"
+                        })
+                        .to_string(),
+                    )
+                    .await;
+                return Ok(HostHandshakeResult::PinMismatch);
+            }
         }
         wire.send(&serde_json::json!({
             "kind": "provision",
@@ -320,9 +336,20 @@ impl Wire {
             codec: Codec::new(&pin_key, &client, &server, false)?,
         };
         wire.send(&serde_json::json!({"kind":"pin-auth"})).await?;
+        let raw_provision = wire.socket.next().await.context("对端已断开")??;
+        if let Ok(value) = serde_json::from_str::<Value>(&raw_provision) {
+            if value["kind"] == "error" {
+                bail!(
+                    "{}",
+                    value["message"]
+                        .as_str()
+                        .unwrap_or("短配对码错误，请核对提供端显示的 6 位数字")
+                );
+            }
+        }
         let provision = wire
-            .receive()
-            .await
+            .codec
+            .open(&raw_provision)
             .map_err(|_| anyhow::anyhow!("短配对码错误或已失效，请核对提供端显示的 6 位数字"))?;
         ensure!(provision["kind"] == "provision", "配对密钥下发格式无效");
         let code = provision["pairingCode"]
@@ -508,5 +535,32 @@ mod tests {
         w.send(&serde_json::json!({"kind":"legacy"})).await.unwrap();
         assert_eq!(w.receive().await.unwrap()["kind"], "legacy");
         server.await.unwrap();
+    }
+    #[tokio::test]
+    async fn pin_disconnect_before_auth_is_not_classified_as_pin_mismatch() {
+        let long_code = new_pairing();
+        let long_key = pairing_key(&long_code).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = tokio::spawn(async move {
+            let stream = TcpStream::connect(addr).await.unwrap();
+            let mut socket = Framed::new(stream, LinesCodec::new_with_max_length(MAX_FRAME));
+            socket
+                .send(
+                    serde_json::json!({"kind":"hello","version":1,"mode":"pin","nonce":nonce()})
+                        .to_string(),
+                )
+                .await
+                .unwrap();
+            let _ = socket.next().await;
+            // Drop socket without sending pin-auth (simulates network timeout/disconnect).
+        });
+        let (s, _) = listener.accept().await.unwrap();
+        let err = Wire::handshake_host_with_pin(s, long_key, &long_code, Some("482917"))
+            .await
+            .err()
+            .expect("disconnect should return Err instead of PinMismatch");
+        assert!(err.to_string().contains("对端已断开"), "{err:#}");
+        client.await.unwrap();
     }
 }

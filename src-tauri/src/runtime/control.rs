@@ -468,6 +468,42 @@ mod tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn client_clears_pending_short_pin_and_stops_when_untrusted_pin_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "client");
+        {
+            let mut i = rt.inner.lock().await;
+            i.state.running = true;
+            i.pending_short_pin = Some("999999".into());
+            i.store.value.trusted_peer = None;
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let long_code = protocol::new_pairing();
+        let long_key = protocol::pairing_key(&long_code).unwrap();
+        let server = tokio::spawn(async move {
+            let (s, _) = listener.accept().await.unwrap();
+            let res = Wire::handshake_host_with_pin(s, long_key, &long_code, Some("123456"))
+                .await
+                .unwrap();
+            assert!(matches!(res, protocol::HostHandshakeResult::PinMismatch));
+        });
+        let cancel = CancellationToken::new();
+        let client_sock = TcpStream::connect(addr).await.unwrap();
+        let err = rt
+            .run_socket(client_sock, 1, 1, false, "test", cancel.clone())
+            .await
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("短配对码错误"), "{err:#}");
+        assert!(cancel.is_cancelled());
+        let i = rt.inner.lock().await;
+        assert!(i.pending_short_pin.is_none());
+        assert!(!i.state.running);
+        server.await.unwrap();
+    }
 }
 
 impl Runtime {
@@ -477,6 +513,9 @@ impl Runtime {
         epoch: u64,
         cancel: CancellationToken,
     ) {
+        // Bound concurrent unauthenticated handshakes so a stalled half-open
+        // campus/LAN socket cannot block subsequent reconnects for 8 seconds.
+        let handshake_slots = Arc::new(tokio::sync::Semaphore::new(4));
         loop {
             if !wait_topology(self.topology_ready.subscribe(), &cancel).await {
                 break;
@@ -487,17 +526,17 @@ impl Runtime {
             };
             match result {
                 Ok((socket, address)) => {
-                    let id = self.session_sequence.fetch_add(1, Ordering::AcqRel) + 1;
-                    if self
-                        .active_session
-                        .compare_exchange(0, id, Ordering::AcqRel, Ordering::Acquire)
-                        .is_err()
-                    {
+                    if self.active_session.load(Ordering::Acquire) != 0 {
                         continue;
                     }
+                    let Ok(permit) = handshake_slots.clone().try_acquire_owned() else {
+                        continue;
+                    };
+                    let id = self.session_sequence.fetch_add(1, Ordering::AcqRel) + 1;
                     let this = self.clone();
                     let cancel = cancel.clone();
                     tokio::spawn(async move {
+                        let _permit = permit;
                         let result = this
                             .run_socket(socket, epoch, id, true, "incoming", cancel)
                             .await;
@@ -753,6 +792,14 @@ impl Runtime {
             };
             match result {
                 protocol::HostHandshakeResult::Connected { wire, used_pin } => {
+                    ensure!(
+                        self.active_session.load(Ordering::Acquire) == id
+                            || self
+                                .active_session
+                                .compare_exchange(0, id, Ordering::AcqRel, Ordering::Acquire)
+                                .is_ok(),
+                        "已有其他设备正在连接"
+                    );
                     if used_pin {
                         {
                             let mut i = self.inner.lock().await;
@@ -788,14 +835,41 @@ impl Runtime {
                 }
             }
         } else if let Some(pin) = pending_pin {
-            let (wire, provisioned_code) = tokio::select! {
+            let handshake = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => bail!("共享已停止"),
                 _ = wait_connection_unavailable(self.system_events.subscribe(), self.topology_ready.subscribe(), self.system_events.state().power) => bail!("显示连接正在恢复，重新尝试配对"),
                 result = tokio::time::timeout(
                     Duration::from_secs(8),
                     Wire::handshake_client_pin(socket, &pin),
-                ) => result.context("配对超时")??,
+                ) => result.context("配对超时")?,
+            };
+            let (wire, provisioned_code) = match handshake {
+                Ok(ok) => ok,
+                Err(error) => {
+                    let msg = error.to_string();
+                    if msg.contains("短配对码错误")
+                        || msg.contains("短配对码已过期")
+                        || msg.contains("短配对码验证失败")
+                    {
+                        let stop_retrying = {
+                            let mut i = self.inner.lock().await;
+                            i.pending_short_pin = None;
+                            if i.store.value.trusted_peer.is_none() {
+                                i.state.running = false;
+                                i.state.last_error = Some(msg);
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        self.publish();
+                        if stop_retrying {
+                            cancel.cancel();
+                        }
+                    }
+                    return Err(error);
+                }
             };
             {
                 let mut i = self.inner.lock().await;
