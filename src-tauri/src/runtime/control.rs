@@ -504,6 +504,26 @@ mod tests {
         assert!(!i.state.running);
         server.await.unwrap();
     }
+
+    #[test]
+    fn display_shape_retry_delay_backs_off_and_caps_at_60s() {
+        assert_eq!(display_shape_retry_delay(0), None);
+        assert_eq!(display_shape_retry_delay(1), Some(Duration::from_secs(5)));
+        assert_eq!(display_shape_retry_delay(2), Some(Duration::from_secs(15)));
+        assert_eq!(display_shape_retry_delay(3), Some(Duration::from_secs(30)));
+        assert_eq!(display_shape_retry_delay(4), Some(Duration::from_secs(60)));
+        assert_eq!(display_shape_retry_delay(50), Some(Duration::from_secs(60)));
+    }
+}
+
+fn display_shape_retry_delay(failures: u64) -> Option<Duration> {
+    match failures {
+        0 => None,
+        1 => Some(Duration::from_secs(5)),
+        2 => Some(Duration::from_secs(15)),
+        3 => Some(Duration::from_secs(30)),
+        _ => Some(Duration::from_secs(60)),
+    }
 }
 
 impl Runtime {
@@ -567,6 +587,7 @@ impl Runtime {
             }
             if checks.has_changed().unwrap_or(false) {
                 next_discovery = tokio::time::Instant::now();
+                self.display_shape_failures.store(0, Ordering::Release);
             }
             checks.borrow_and_update();
             topology.borrow_and_update();
@@ -649,11 +670,16 @@ impl Runtime {
                     )
                     .is_empty()
             };
-            let delay = Duration::from_secs(if known { 1 } else { 5 });
+            let failures = self.display_shape_failures.load(Ordering::Acquire);
+            let delay = display_shape_retry_delay(failures)
+                .unwrap_or_else(|| Duration::from_secs(if known { 1 } else { 5 }));
             let waiting = std::time::Instant::now();
             let Some(cause) = wait_retry(&mut checks, &mut topology, &cancel, delay).await else {
                 break;
             };
+            if cause != "timer" {
+                self.display_shape_failures.store(0, Ordering::Release);
+            }
             if cause != "timer" || retry_trace.should_trace_timer_retry() {
                 self.trace(
                     "connection.retry",

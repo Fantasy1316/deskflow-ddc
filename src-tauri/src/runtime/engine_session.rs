@@ -346,6 +346,24 @@ impl Runtime {
                             context.session.close();
                             break;
                         }
+                        if engine::is_display_shape_fatal(&line) {
+                            let failures =
+                                this.display_shape_failures.fetch_add(1, Ordering::AcqRel) + 1;
+                            this.trace(
+                                "engine.displayShapeUnavailable",
+                                json!({"session":context.id,"failures":failures,"line":line}),
+                            )
+                            .await;
+                            if failures == 1 {
+                                this.log(
+                                    "info",
+                                    "当前没有可用的活跃显示器（可能已息屏或锁屏），已降低重连频率并在屏幕唤醒后自动恢复",
+                                )
+                                .await;
+                            }
+                            context.session.close();
+                            break;
+                        }
                         if engine::is_input_entry(&line) {
                             let sequence = context.input_entries.fetch_add(1, Ordering::AcqRel) + 1;
                             let s = this.snapshot().await;

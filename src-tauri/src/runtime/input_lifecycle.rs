@@ -22,6 +22,9 @@ impl Runtime {
             return;
         }
         let connected = line == "connectionState=Connected";
+        if connected {
+            self.display_shape_failures.store(0, Ordering::Release);
+        }
         let generation = if connected {
             link.input_generation.load(Ordering::Acquire)
         } else {

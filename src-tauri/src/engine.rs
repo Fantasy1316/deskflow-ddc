@@ -206,6 +206,11 @@ pub(crate) fn is_transport_diagnostic(line: &str) -> bool {
             || trimmed.starts_with("ddc win dropped post-warp delta ")
     })
 }
+pub(crate) fn is_display_shape_fatal(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    lower.contains("failed to initialize computer shape")
+        || lower.contains("display invalid exception")
+}
 pub(crate) fn is_socket_failure(line: &str) -> bool {
     let lower = line.to_lowercase();
     [
@@ -1762,5 +1767,12 @@ while True:
             .await
             .unwrap()
             .is_none());
+    }
+    #[test]
+    fn detects_display_shape_fatal_engine_output() {
+        assert!(is_display_shape_fatal(
+            "[2026-12-25T18:53:41.762] FATAL: a display invalid exception error occurred: failed to initialize computer shape"
+        ));
+        assert!(!is_display_shape_fatal("INFO: entering computer"));
     }
 }

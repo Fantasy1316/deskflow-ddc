@@ -362,6 +362,7 @@ pub struct Runtime {
     effects: Mutex<()>,
     command_pending: AtomicBool,
     keyboard_pending: AtomicU64,
+    display_shape_failures: AtomicU64,
     start_stop: Mutex<()>,
     observed: broadcast::Sender<(u64, Transition)>,
     completed: broadcast::Sender<Completed>,
@@ -438,6 +439,7 @@ impl Runtime {
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
+            display_shape_failures: AtomicU64::new(0),
             start_stop: Mutex::new(()),
             observed,
             completed,
@@ -986,6 +988,7 @@ impl Runtime {
             None
         };
         let epoch = self.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        self.display_shape_failures.store(0, Ordering::Release);
         self.ensure_system_awake()?;
         self.topology_ready.send_replace(true);
         let cancel = CancellationToken::new();
@@ -1055,6 +1058,7 @@ impl Runtime {
         let _lifecycle = self.start_stop.lock().await;
         self.trace("sharing.stopRequested", json!({})).await;
         self.epoch.fetch_add(1, Ordering::AcqRel);
+        self.display_shape_failures.store(0, Ordering::Release);
         let network = self.network.lock().await.take();
         if let Some((cancel, _)) = &network {
             cancel.cancel();

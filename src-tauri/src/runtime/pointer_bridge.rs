@@ -619,6 +619,7 @@ pub(super) mod tests {
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
+            display_shape_failures: AtomicU64::new(0),
             start_stop: Mutex::new(()),
             observed: broadcast::channel(32).0,
             completed: broadcast::channel(32).0,
