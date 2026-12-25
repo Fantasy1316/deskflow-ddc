@@ -1,4 +1,4 @@
-import type { BridgeAPI, Snapshot } from '../shared/types'
+import type { BridgeAPI, Snapshot } from './types'
 
 /** Subscribe without letting a delayed bootstrap snapshot overwrite a push. */
 export function initializeBridge(

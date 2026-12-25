@@ -1,4 +1,4 @@
-import type { TestStatus } from '../composables/useDisplayTest'
+import type { TestStatus } from '../hooks/useDisplayTest'
 import { t } from '../i18n'
 
 export interface DdcDiagnosis {

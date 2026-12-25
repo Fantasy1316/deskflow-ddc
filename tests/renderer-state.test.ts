@@ -1,28 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, shallowRef } from 'vue'
-import { useConfigDraft } from '../src/composables/useConfigDraft'
-import { initializeBridge } from '../src/composables/bridge-state'
+vi.mock('react', async () => (await import('./helpers/reactHook')).reactMock)
+import { renderHook } from './helpers/reactHook'
+import { useConfigDraft } from '../src/hooks/useConfigDraft'
+import { initializeBridge } from '../src/shared/bridge-state'
 import { defaultConfig } from '../src/shared/config'
 import type { Snapshot } from '../src/shared/types'
 
 describe('renderer state races', () => {
-  it('merges unrelated config updates without replacing edited fields, then accepts a save', async () => {
-    const source = shallowRef(defaultConfig('original')),
-      scope = effectScope()
-    const editor = scope.run(() => useConfigDraft(() => source.value))!
+  it('merges unrelated config updates without replacing edited fields, then accepts a save', () => {
+    const initial = defaultConfig('original')
+    const { result, rerender, unmount } = renderHook((cfg) => useConfigDraft(cfg), initial)
     try {
-      editor.draft.shortcut = 'control+alt+F9'
-      source.value = { ...source.value, deskflowPath: '/selected/core' }
-      await nextTick()
-      expect(editor.draft.shortcut).toBe('control+alt+F9')
-      expect(editor.draft.deskflowPath).toBe('/selected/core')
-      source.value = editor.value()
-      await nextTick()
-      source.value = { ...source.value, shortcut: 'control+alt+F10' }
-      await nextTick()
-      expect(editor.draft.shortcut).toBe('control+alt+F10')
+      result.current.patch({ shortcut: 'control+alt+F9' })
+      rerender({ ...initial, deskflowPath: '/selected/core' })
+      expect(result.current.draft.shortcut).toBe('control+alt+F9')
+      expect(result.current.draft.deskflowPath).toBe('/selected/core')
+      const saved = result.current.value()
+      rerender(saved)
+      rerender({ ...saved, shortcut: 'control+alt+F10' })
+      expect(result.current.draft.shortcut).toBe('control+alt+F10')
     } finally {
-      scope.stop()
+      unmount()
     }
   })
   it('ignores a slow bootstrap snapshot after a push, and all updates after disposal', async () => {

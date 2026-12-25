@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, Config, Snapshot } from '../shared/types'
 import { defaultConfig } from '../shared/config'
-import { initializeBridge } from '../composables/bridge-state'
+import { initializeBridge } from '../shared/bridge-state'
 import { displayMappingValid, saveThenStart, type ActionFailure } from '../shared/workspace'
 import {
   switchDisplayMethodAndReconnect,

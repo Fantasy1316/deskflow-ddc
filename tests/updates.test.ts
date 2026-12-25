@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+vi.mock('react', async () => (await import('./helpers/reactHook')).reactMock)
+import { renderHook } from './helpers/reactHook'
 import {
   checkForUpdates,
   checkInAppUpdate,
   compareVersions,
   latestReleaseApi,
 } from '../src/transport/updates'
-import { useUpdateCheck } from '../src/composables/useUpdateCheck'
+import { useUpdateCheck } from '../src/hooks/useUpdateCheck'
 import config from '../src-tauri/tauri.conf.json'
 
 const release = {
@@ -17,12 +18,18 @@ const release = {
   published_at: '2026-11-10T00:00:00Z',
 }
 const response = (value: unknown = release) => new Response(JSON.stringify(value))
-const scopes: ReturnType<typeof effectScope>[] = []
+const cleanups: (() => void)[] = []
 
 function updateCheck() {
-  const scope = effectScope()
-  scopes.push(scope)
-  return { scope, ...scope.run(() => useUpdateCheck('0.3.0'))! }
+  const hook = renderHook(() => useUpdateCheck('0.3.0'))
+  cleanups.push(hook.unmount)
+  return {
+    get state() {
+      return hook.result.current.state
+    },
+    check: () => hook.result.current.check(),
+    unmount: hook.unmount,
+  }
 }
 
 function abortableFetch() {
@@ -39,7 +46,7 @@ function abortableFetch() {
 }
 
 afterEach(() => {
-  scopes.splice(0).forEach((scope) => scope.stop())
+  cleanups.splice(0).forEach((fn) => fn())
   vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -178,16 +185,16 @@ describe('update check lifecycle', () => {
       }),
     )
     vi.stubGlobal('fetch', fetcher)
-    const { state, check } = updateCheck()
-    expect(state.value.status).toBe('idle')
+    const hook = updateCheck()
+    expect(hook.state.status).toBe('idle')
     expect(fetcher).not.toHaveBeenCalled()
-    const first = check()
-    await check()
-    expect(state.value.status).toBe('checking')
+    const first = hook.check()
+    await hook.check()
+    expect(hook.state.status).toBe('checking')
     expect(fetcher).toHaveBeenCalledOnce()
     resolve(response())
     await first
-    expect(state.value).toMatchObject({ status: 'checked', result: { status: 'available' } })
+    expect(hook.state).toMatchObject({ status: 'checked', result: { status: 'available' } })
   })
 
   it('lets the user retry a failed check', async () => {
@@ -195,14 +202,14 @@ describe('update check lifecycle', () => {
       'fetch',
       vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response()),
     )
-    const { state, check } = updateCheck()
-    await check()
-    expect(state.value).toMatchObject({
+    const hook = updateCheck()
+    await hook.check()
+    expect(hook.state).toMatchObject({
       status: 'error',
       message: expect.stringContaining('无法连接'),
     })
-    await check()
-    expect(state.value.status).toBe('checked')
+    await hook.check()
+    expect(hook.state.status).toBe('checked')
   })
 
   it('cancels on page disposal and ignores late results', async () => {
@@ -213,14 +220,14 @@ describe('update check lifecycle', () => {
       }),
     )
     vi.stubGlobal('fetch', fetcher)
-    const { state, check, scope } = updateCheck()
-    const pending = check()
-    scope.stop()
+    const hook = updateCheck()
+    const pending = hook.check()
+    hook.unmount()
     expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true)
     resolve(response())
     await pending
-    expect(state.value.status).toBe('checking')
-    await check()
+    expect(hook.state.status).toBe('checking')
+    await hook.check()
     expect(fetcher).toHaveBeenCalledOnce()
   })
 
@@ -250,9 +257,9 @@ describe('update check lifecycle', () => {
     })
     expect(invokeMock).toHaveBeenCalledWith('check_app_update', {}, undefined)
 
-    const { state, check } = updateCheck()
-    await check()
-    expect(state.value).toEqual({
+    const hook = updateCheck()
+    await hook.check()
+    expect(hook.state).toEqual({
       status: 'checked',
       result: {
         status: 'current',
