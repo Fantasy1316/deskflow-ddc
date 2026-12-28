@@ -14,15 +14,56 @@ use std::{
 use tokio::sync::mpsc;
 use windows::Win32::{
     Media::Audio::{
-        eConsole, eRender, IAudioCaptureClient, IAudioClient, IAudioRenderClient,
-        IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
+        eConsole, eMultimedia, eRender, IAudioCaptureClient, IAudioClient, IAudioRenderClient,
+        IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
         AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-        AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX,
+        AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        DEVICE_STATE_ACTIVE, WAVEFORMATEX,
     },
     System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED},
 };
 
 const WAVE_FORMAT_PCM: u16 = 1;
+const E_NOTFOUND_HRESULT: i32 = 0x80070490_u32 as i32;
+
+unsafe fn resolve_render_device(enumerator: &IMMDeviceEnumerator, for_capture: bool) -> Result<IMMDevice> {
+    if let Ok(dev) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
+        return Ok(dev);
+    }
+    if let Ok(dev) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) {
+        return Ok(dev);
+    }
+    if let Ok(collection) = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) {
+        if let Ok(count) = collection.GetCount() {
+            if count > 0 {
+                if let Ok(dev) = collection.Item(0) {
+                    return Ok(dev);
+                }
+            }
+        }
+    }
+    if for_capture {
+        Err(anyhow!(
+            "Windows 当前未检测到已启用的音频输出设备（系统喇叭无可用输出），WASAPI Loopback 无法采集声音。请在 Windows 声音设置中启用任一输出设备（如 Realtek Digital Output、显示器音频、耳机或虚拟声卡）后重试。"
+        ))
+    } else {
+        Err(anyhow!(
+            "Windows 当前未检测到已启用的音频输出设备，无法播放声音。请连接耳机/音箱或在 Windows 声音设置中启用音频输出设备。"
+        ))
+    }
+}
+
+fn format_wasapi_err(prefix: &str, e: windows::core::Error, for_capture: bool) -> anyhow::Error {
+    if e.code().0 == E_NOTFOUND_HRESULT {
+        if for_capture {
+            anyhow!("Windows 当前未检测到已启用的音频输出设备，WASAPI Loopback 无法采集声音。请先在 Windows 声音设置中启用任一输出设备。")
+        } else {
+            anyhow!("Windows 当前未检测到已启用的音频输出设备，无法播放声音。")
+        }
+    } else {
+        anyhow!("{prefix}：{e}")
+    }
+}
 
 pub fn capture_supported() -> bool {
     true
@@ -121,13 +162,18 @@ fn run_playback_loop(
     let setup = unsafe {
         (|| -> Result<(IAudioClient, IAudioRenderClient, u32)> {
             let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?;
-            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+                    .map_err(|e| format_wasapi_err("无法初始化 Windows 音频枚举器", e, false))?;
+            let device = resolve_render_device(&enumerator, false)?;
+            let client: IAudioClient = device
+                .Activate(CLSCTX_ALL, None)
+                .map_err(|e| format_wasapi_err("无法激活 Windows 默认音频输出", e, false))?;
             let fmt = pcm_48k_stereo_format();
             let flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
             // 30 ms buffer duration (100-ns units).
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 300_000, 0, &fmt, None)?;
+            client
+                .Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 300_000, 0, &fmt, None)
+                .map_err(|e| format_wasapi_err("无法初始化 Windows 默认音频输出", e, false))?;
             let buffer_frames = client.GetBufferSize()?;
             let render: IAudioRenderClient = client.GetService()?;
             client.Start()?;
@@ -140,7 +186,7 @@ fn run_playback_loop(
             v
         }
         Err(e) => {
-            let msg = format!("无法打开 Windows 默认音频输出：{e}");
+            let msg = format!("{e:#}");
             let _ = ready_tx.send(Err(anyhow!("{msg}")));
             return Err(anyhow!("{msg}"));
         }
@@ -224,14 +270,19 @@ fn run_capture_loop(
     let setup = unsafe {
         (|| -> Result<(IAudioClient, IAudioCaptureClient)> {
             let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?;
-            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+                    .map_err(|e| format_wasapi_err("无法初始化 Windows 音频枚举器", e, true))?;
+            let device = resolve_render_device(&enumerator, true)?;
+            let client: IAudioClient = device
+                .Activate(CLSCTX_ALL, None)
+                .map_err(|e| format_wasapi_err("无法激活 Windows WASAPI Loopback", e, true))?;
             let fmt = pcm_48k_stereo_format();
             let flags = AUDCLNT_STREAMFLAGS_LOOPBACK
                 | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
                 | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 200_000, 0, &fmt, None)?;
+            client
+                .Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 200_000, 0, &fmt, None)
+                .map_err(|e| format_wasapi_err("无法启动 Windows WASAPI Loopback 采集", e, true))?;
             let capture: IAudioCaptureClient = client.GetService()?;
             client.Start()?;
             Ok((client, capture))
@@ -243,7 +294,7 @@ fn run_capture_loop(
             v
         }
         Err(e) => {
-            let msg = format!("无法启动 Windows WASAPI Loopback 采集：{e}");
+            let msg = format!("{e:#}");
             let _ = ready_tx.send(Err(anyhow!("{msg}")));
             return Err(anyhow!("{msg}"));
         }
