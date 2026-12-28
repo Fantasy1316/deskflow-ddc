@@ -133,28 +133,63 @@ impl Drop for Discovery {
         let _ = self.daemon.shutdown();
     }
 }
+pub fn is_tailscale_ip(ip: &IpAddr) -> bool {
+    match ip {
+        // Tailscale IPv4 uses RFC 6598 CGNAT 100.64.0.0/10.
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            a == 100 && (b & 0b1100_0000) == 64
+        }
+        // Tailscale IPv6 uses ULA prefix fd7a:115c:a1e0::/48.
+        IpAddr::V6(v6) => {
+            let [a, b, c, ..] = v6.segments();
+            a == 0xfd7a && b == 0x115c && c == 0xa1e0
+        }
+    }
+}
+fn is_fake_ip_tun(ip: &IpAddr) -> bool {
+    // 198.18.0.0/15 (RFC 2544 benchmarking) is commonly used by local proxy
+    // fake-IP TUN adapters (Clash/Mihomo/Surge) and is never peer-reachable.
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            a == 198 && (b == 18 || b == 19)
+        }
+        IpAddr::V6(_) => false,
+    }
+}
 fn usable(ip: &IpAddr) -> bool {
     !ip.is_unspecified()
         && !ip.is_multicast()
         && !ip.is_loopback()
+        && !is_fake_ip_tun(ip)
         && match ip {
+            IpAddr::V4(v) => !v.is_link_local(),
             IpAddr::V6(v) => !v.is_unicast_link_local(),
-            _ => true,
         }
 }
+fn address_priority(ip: &IpAddr) -> u8 {
+    match (ip.is_ipv6(), is_tailscale_ip(ip)) {
+        (false, false) => 0, // Direct LAN IPv4 first
+        (false, true) => 1,  // Tailscale IPv4 virtual LAN second
+        (true, false) => 2,  // Direct IPv6 third
+        (true, true) => 3,   // Tailscale IPv6 fourth
+    }
+}
 fn sort_ipv4_first(addresses: &mut [IpAddr]) {
-    addresses.sort_by_key(|ip| ip.is_ipv6());
+    addresses.sort_by_key(address_priority);
 }
 fn sort_candidates_ipv4_first(items: &mut [Candidate]) {
-    items.sort_by_key(|c| (c.source != "cache", c.address.is_ipv6()));
+    items.sort_by_key(|c| (c.source != "cache", address_priority(&c.address.ip())));
 }
 pub fn local_addresses() -> Vec<IpAddr> {
-    let mut addresses: Vec<IpAddr> = if_addrs::get_if_addrs()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|i| i.ip())
-        .filter(usable)
-        .collect();
+    let mut addresses = Vec::new();
+    for iface in if_addrs::get_if_addrs().unwrap_or_default() {
+        let ip = iface.ip();
+        if usable(&ip) && !addresses.contains(&ip) {
+            addresses.push(ip);
+        }
+    }
     sort_ipv4_first(&mut addresses);
     addresses
 }
@@ -240,7 +275,11 @@ pub async fn candidates(
     Ok(items)
 }
 pub async fn connect(candidate: &Candidate) -> Result<TcpStream> {
-    let timeout = if candidate.address.is_ipv4() {
+    let ip = candidate.address.ip();
+    let timeout = if is_tailscale_ip(&ip) {
+        // Cold WireGuard handshake or DERP relay over Tailscale can take longer than LAN.
+        Duration::from_secs(5)
+    } else if candidate.address.is_ipv4() {
         Duration::from_millis(3500)
     } else {
         Duration::from_secs(2)
@@ -374,6 +413,52 @@ mod tests {
                 "10.5.27.175",
                 "2001:da8:a800:805:bd69:19b7:c177:ebfe",
                 "2001:da8:a800:805:f2be:a70:2ecd:30e2",
+            ]
+        );
+    }
+    #[test]
+    fn tailscale_ip_classification_and_fake_tun_filtering() {
+        assert!(!is_tailscale_ip(&"100.63.255.255".parse().unwrap()));
+        assert!(is_tailscale_ip(&"100.64.0.1".parse().unwrap()));
+        assert!(is_tailscale_ip(&"100.127.255.254".parse().unwrap()));
+        assert!(!is_tailscale_ip(&"100.128.0.1".parse().unwrap()));
+        assert!(is_tailscale_ip(&"fd7a:115c:a1e0::1".parse().unwrap()));
+        assert!(!is_tailscale_ip(&"fd00::1".parse().unwrap()));
+
+        assert!(!usable(&"198.18.0.1".parse().unwrap()));
+        assert!(!usable(&"198.19.255.254".parse().unwrap()));
+        assert!(!usable(&"169.254.10.20".parse().unwrap()));
+        assert!(usable(&"100.88.12.34".parse().unwrap()));
+        assert!(usable(&"192.168.1.10".parse().unwrap()));
+    }
+    #[test]
+    fn candidates_prefer_cache_then_lan_ipv4_then_tailscale_ipv4_then_ipv6() {
+        let pin = Pin {
+            id: uuid::Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let c = Config {
+            fallback_ips: vec![
+                "fd7a:115c:a1e0::5".parse().unwrap(),
+                "100.100.1.2".parse().unwrap(),
+                "192.168.1.20".parse().unwrap(),
+            ],
+            ..Config::default()
+        };
+        let all = immediate_candidates(
+            &c,
+            Some(&pin),
+            Some("100.100.1.9".parse().unwrap()),
+            &[],
+        );
+        let ips: Vec<String> = all.iter().map(|cand| cand.address.ip().to_string()).collect();
+        assert_eq!(
+            ips,
+            vec![
+                "100.100.1.9",       // cached Tailscale IP stays first for instant reconnect
+                "192.168.1.20",      // LAN IPv4
+                "100.100.1.2",       // Tailscale IPv4
+                "fd7a:115c:a1e0::5", // Tailscale IPv6
             ]
         );
     }
