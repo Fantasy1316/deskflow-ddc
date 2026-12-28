@@ -798,6 +798,17 @@ export function SettingsPage({
                 className="w-[280px]"
               />
             </SettingRow>
+            <SettingRow
+              title={t('屏幕边缘拖放传文件')}
+              meta={t('已连接且启用跨屏布局时，拖动文件至跨屏边缘自动弹出传输浮窗。')}
+            >
+              <Switch
+                checked={draft.edgeFileDrop}
+                disabled={locked}
+                aria-label={t('屏幕边缘拖放传文件')}
+                onCheckedChange={(checked) => patch({ edgeFileDrop: checked })}
+              />
+            </SettingRow>
           </Card>
         </TabsContent>
       )}

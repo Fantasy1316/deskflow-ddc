@@ -90,6 +90,11 @@ pub struct Config {
     pub layout_side: String,
     pub cross_screen_video: String,
     pub retained_display_id: String,
+    #[serde(default = "default_edge_file_drop")]
+    pub edge_file_drop: bool,
+}
+fn default_edge_file_drop() -> bool {
+    true
 }
 impl Default for Config {
     fn default() -> Self {
@@ -123,6 +128,7 @@ impl Default for Config {
             layout_side: "off".into(),
             cross_screen_video: "manual".into(),
             retained_display_id: String::new(),
+            edge_file_drop: true,
         }
     }
 }

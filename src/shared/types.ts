@@ -55,6 +55,7 @@ export interface Config {
   layoutSide: 'off' | ScreenSide
   crossScreenVideo: 'manual' | 'follow' | 'keep'
   retainedDisplayId: string
+  edgeFileDrop: boolean
 }
 export interface CursorDisplay {
   id: string

@@ -7,6 +7,7 @@ use std::{path::PathBuf, sync::Mutex};
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use uuid::Uuid;
 
+mod edge;
 mod interaction;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -43,6 +44,8 @@ pub(super) struct Panel {
     operation: Mutex<Option<Uuid>>,
     tracked: Mutex<Option<status::Tracked>>,
     height: std::sync::atomic::AtomicU32,
+    edge_anchor: Mutex<Option<edge::EdgeAnchor>>,
+    last_dismissed: Mutex<Option<std::time::Instant>>,
 }
 
 impl Panel {
@@ -62,6 +65,8 @@ impl Panel {
             operation: Mutex::new(None),
             tracked: Mutex::new(None),
             height: std::sync::atomic::AtomicU32::new(HEIGHT as u32),
+            edge_anchor: Mutex::new(None),
+            last_dismissed: Mutex::new(None),
         }
     }
     fn snapshot(&self) -> View {
@@ -169,6 +174,8 @@ fn hide_checked(app: &tauri::AppHandle, blur_ticket: Option<u64>) {
             interaction.hide();
             drop(interaction);
             *panel.drag_peer.lock().unwrap() = None;
+            *panel.edge_anchor.lock().unwrap() = None;
+            *panel.last_dismissed.lock().unwrap() = Some(std::time::Instant::now());
         }
         #[cfg(target_os = "macos")]
         macos::hide();
@@ -267,6 +274,14 @@ fn drag_changed(app: &tauri::AppHandle, tray: bool, active: bool) {
 }
 
 pub(super) fn open(app: &tauri::AppHandle, focus: bool) {
+    open_with_anchor(app, focus, None);
+}
+
+fn open_at_edge(app: &tauri::AppHandle, anchor: edge::EdgeAnchor) {
+    open_with_anchor(app, false, Some(anchor));
+}
+
+fn open_with_anchor(app: &tauri::AppHandle, focus: bool, anchor: Option<edge::EdgeAnchor>) {
     if app.state::<ExitState>().requested() {
         return;
     }
@@ -276,7 +291,8 @@ pub(super) fn open(app: &tauri::AppHandle, focus: bool) {
         if handle.state::<ExitState>().requested() {
             return;
         }
-        if let Err(error) = present(&handle, focus) {
+        *handle.state::<Panel>().edge_anchor.lock().unwrap() = anchor.clone();
+        if let Err(error) = present(&handle, focus, anchor) {
             let runtime = handle.state::<Arc<Runtime>>().inner().clone();
             tauri::async_runtime::spawn(async move {
                 runtime
@@ -288,7 +304,7 @@ pub(super) fn open(app: &tauri::AppHandle, focus: bool) {
     });
 }
 
-fn present(app: &tauri::AppHandle, focus: bool) -> Result<()> {
+fn present(app: &tauri::AppHandle, focus: bool, anchor: Option<edge::EdgeAnchor>) -> Result<()> {
     app.state::<Panel>().interaction.lock().unwrap().open();
     let window = match app.get_webview_window(LABEL) {
         Some(window) => window,
@@ -352,11 +368,12 @@ fn present(app: &tauri::AppHandle, focus: bool) -> Result<()> {
             window
         }
     };
-    position::place(
-        app,
-        &window,
-        app.state::<Panel>().height.load(Ordering::Acquire) as f64,
-    )?;
+    let panel_height = app.state::<Panel>().height.load(Ordering::Acquire) as f64;
+    if let Some(anchor) = anchor {
+        position::place_at_edge(&window, anchor, panel_height)?;
+    } else {
+        position::place(app, &window, panel_height)?;
+    }
     window.show()?;
     #[cfg(windows)]
     windows::install(&window);
@@ -599,7 +616,12 @@ pub(super) async fn file_send_action(
                         .get_webview_window(LABEL)
                         .filter(|window| window.is_visible().unwrap_or(false))
                     {
-                        let _ = position::place(&handle, &window, height as f64);
+                        let anchor = handle.state::<Panel>().edge_anchor.lock().unwrap().clone();
+                        if let Some(anchor) = anchor {
+                            let _ = position::place_at_edge(&window, anchor, height as f64);
+                        } else {
+                            let _ = position::place(&handle, &window, height as f64);
+                        }
                     }
                 })?;
             }
@@ -680,6 +702,7 @@ pub(super) async fn file_send_action(
 pub(super) fn install(app: &tauri::AppHandle) -> Result<()> {
     #[cfg(target_os = "macos")]
     macos::install(app)?;
+    edge::spawn_watcher(app.clone());
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let runtime = app.state::<Arc<Runtime>>().inner().clone();
