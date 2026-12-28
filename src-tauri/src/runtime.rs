@@ -669,6 +669,11 @@ impl Runtime {
         } else {
             None
         };
+        let ddc_monitors = if c.display_method == DisplayMethod::Ddc && !c.display_id.is_empty() {
+            self.platform.list_for(&c).await.ok()
+        } else {
+            None
+        };
         let mut i = self.inner.lock().await;
         i.state.dependencies = Dependencies {
             deskflow: path.is_some(),
@@ -687,7 +692,14 @@ impl Runtime {
         if let Some(outputs) = outputs {
             i.state.output_displays = outputs;
         }
+        if let Some(monitors) = ddc_monitors.as_ref() {
+            i.state.monitors = monitors.clone();
+        }
         i.state.addresses = discovery::local_addresses();
+        drop(i);
+        if let Some(monitors) = ddc_monitors {
+            self.reconcile_display_binding(&monitors).await;
+        }
         self.publish();
         Ok(())
     }
@@ -706,7 +718,7 @@ impl Runtime {
             Ok(p)
         }
     }
-    pub async fn save(&self, c: Config) -> Result<()> {
+    pub async fn save(&self, mut c: Config) -> Result<()> {
         c.validate()?;
         ensure!(
             c.display_method != DisplayMethod::Ddc || c.input_protocol().supported(platform()),
@@ -717,6 +729,12 @@ impl Runtime {
             let mut i = self.inner.lock().await;
             ensure!(!i.state.running, "请先停止共享，再修改配置");
             let old = i.store.value.config.clone();
+            if c.display_id.is_empty() {
+                c.display_identity.clear();
+            } else if c.display_id != old.display_id || c.display_identity.is_empty() {
+                c.display_identity = find_monitor_identity(&i.state.monitors, &c.display_id)
+                    .unwrap_or_default();
+            }
             i.store.value.config = c.clone();
             if let Err(e) = i.store.save() {
                 i.store.value.config = old;
@@ -732,6 +750,7 @@ impl Runtime {
             {
                 i.state.reset_display();
                 i.state.ddc_test_receipt = None;
+                i.reset_ddc_write_learning();
             }
             i.state.output_check = None;
             i.state.config = c.clone();
@@ -767,11 +786,118 @@ impl Runtime {
             self.inner.lock().await.state.output_displays = outputs;
         } else {
             let monitors = self.platform.list_for(&state.config).await?;
-            self.inner.lock().await.state.monitors = monitors;
+            self.inner.lock().await.state.monitors = monitors.clone();
+            self.reconcile_display_binding(&monitors).await;
         }
         self.publish();
         Ok(())
     }
+
+    /// Reconciles `config.display_id` against the hardware `display_identity`
+    /// so Windows DISPLAY1/DISPLAY2 slot swaps after driver updates or reboots
+    /// automatically rebind to the true physical monitor instead of mis-switching
+    /// an adjacent non-shared display.
+    async fn reconcile_display_binding(&self, monitors: &Value) {
+        let rebind_event: Option<(String, String, String)> = {
+            let mut i = self.inner.lock().await;
+            let c = &mut i.state.config;
+            if c.display_method != DisplayMethod::Ddc || c.display_id.is_empty() {
+                None
+            } else if c.display_identity.is_empty() {
+                // Backfill hardware identity for existing profiles upgrading from older versions.
+                if let Some(identity) = find_monitor_identity(monitors, &c.display_id) {
+                    c.display_identity = identity;
+                    i.store.value.config.display_identity = c.display_identity.clone();
+                    let _ = i.store.save();
+                }
+                None
+            } else {
+                let current_identity = find_monitor_identity(monitors, &c.display_id);
+                if current_identity.as_deref() == Some(c.display_identity.as_str()) {
+                    None
+                } else if let Some(new_id) = find_monitor_id_by_identity(monitors, &c.display_identity) {
+                    let old_id = c.display_id.clone();
+                    let identity = c.display_identity.clone();
+                    c.display_id = new_id.clone();
+                    i.store.value.config.display_id = new_id.clone();
+                    let _ = i.store.save();
+                    Some((old_id, new_id, identity))
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some((old_id, new_id, identity)) = rebind_event {
+            self.trace(
+                "display.reboundByIdentity",
+                json!({"oldDisplayId": old_id, "newDisplayId": new_id, "identity": identity}),
+            )
+            .await;
+            self.log(
+                "info",
+                &format!("检测到显示器编号变化（{old_id} → {new_id}），已按硬件指纹自动重新绑定"),
+            )
+            .await;
+        }
+    }
+
+    /// Verifies that the configured `display_id` still matches the bound hardware
+    /// `display_identity` before issuing any DDC write, preventing accidental
+    /// black-screen switches on an adjacent non-shared monitor.
+    pub(super) async fn verified_display_id(&self) -> Result<String> {
+        let s = self.snapshot().await;
+        resolve_verified_display_id(&s.config.display_id, &s.config.display_identity, &s.monitors)
+    }
+}
+
+fn find_monitor_identity(monitors: &Value, display_id: &str) -> Option<String> {
+    monitors
+        .as_array()?
+        .iter()
+        .find(|m| m["id"].as_str() == Some(display_id))
+        .and_then(|m| m["identity"].as_str())
+        .filter(|id| !id.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn find_monitor_id_by_identity(monitors: &Value, identity: &str) -> Option<String> {
+    if identity.is_empty() {
+        return None;
+    }
+    monitors
+        .as_array()?
+        .iter()
+        .find(|m| m["identity"].as_str() == Some(identity))
+        .and_then(|m| m["id"].as_str())
+        .filter(|id| !id.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn resolve_verified_display_id(
+    display_id: &str,
+    display_identity: &str,
+    monitors: &Value,
+) -> Result<String> {
+    ensure!(!display_id.is_empty(), "未选择共享显示器");
+    if display_identity.is_empty() || monitors.as_array().is_none_or(|a| a.is_empty()) {
+        return Ok(display_id.to_owned());
+    }
+    let current_identity = find_monitor_identity(monitors, display_id);
+    if current_identity.as_deref() == Some(display_identity) {
+        return Ok(display_id.to_owned());
+    }
+    if let Some(rebound_id) = find_monitor_id_by_identity(monitors, display_identity) {
+        return Ok(rebound_id);
+    }
+    if current_identity.is_some() {
+        bail!(
+            "当前 {display_id} 对应的显示器硬件指纹与已绑定共享屏不一致，已阻止发送 DDC 指令以避免误切其他屏幕；请重新扫描并绑定共享显示器"
+        );
+    }
+    Ok(display_id.to_owned())
+}
+
+impl Runtime {
     pub async fn discover(&self) -> Result<()> {
         self.discover_until(std::future::pending())
             .await
@@ -1726,5 +1852,25 @@ mod tests {
         assert!(validate_peer(&c, uuid::Uuid::new_v4(), None, &p).is_err());
         c.shortcut = "control+alt+F10".into();
         assert!(validate_peer(&c, uuid::Uuid::new_v4(), None, &p).is_ok());
+    }
+    #[test]
+    fn display_identity_rebinds_on_windows_slot_swap_and_blocks_wrong_monitor() {
+        let swapped = json!([
+            {"id": r"\\.\DISPLAY1#0", "identity": "win-monitor-u280ga", "name": "U280GA"},
+            {"id": r"\\.\DISPLAY2#0", "identity": "win-monitor-dell", "name": "DELL U2720QM"}
+        ]);
+        // DELL moved from DISPLAY1#0 to DISPLAY2#0 -> automatically resolves to DISPLAY2#0!
+        assert_eq!(
+            resolve_verified_display_id(r"\\.\DISPLAY1#0", "win-monitor-dell", &swapped).unwrap(),
+            r"\\.\DISPLAY2#0"
+        );
+        // If DELL is unplugged and U280GA occupies DISPLAY1#0 -> refuses to write to U280GA!
+        let unplugged = json!([
+            {"id": r"\\.\DISPLAY1#0", "identity": "win-monitor-u280ga", "name": "U280GA"}
+        ]);
+        let err = resolve_verified_display_id(r"\\.\DISPLAY1#0", "win-monitor-dell", &unplugged)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("硬件指纹"), "unexpected error: {err}");
     }
 }

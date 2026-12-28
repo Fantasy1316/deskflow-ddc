@@ -157,15 +157,12 @@ impl Runtime {
             i.state.display_source = None;
         }
         self.publish();
+        let display_id = self.verified_display_id().await?;
         // The only device effect in this path. No network RPC, injection or
         // cursor movement, even if an old pairing/engine configuration exists.
         let result = self
             .platform
-            .input_with_protocol(
-                &state.config.display_id,
-                value,
-                state.config.input_protocol(),
-            )
+            .input_with_protocol(&display_id, value, state.config.input_protocol())
             .await
             .context("发送输入源指令失败");
         let confirmed = self

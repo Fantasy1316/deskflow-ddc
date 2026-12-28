@@ -43,6 +43,7 @@ export interface Config {
   deskflowPort: number
   deskflowPath: string
   displayId: string
+  displayIdentity: string
   ddcProtocol: ProtocolChoice
   ddcAutoProtocol: InputProtocol
   localInput: number | null

@@ -75,6 +75,8 @@ pub struct Config {
     pub deskflow_path: String,
     pub display_id: String,
     #[serde(default)]
+    pub display_identity: String,
+    #[serde(default)]
     pub ddc_protocol: crate::ddc::ProtocolChoice,
     #[serde(default)]
     pub ddc_auto_protocol: crate::ddc::InputProtocol,
@@ -111,6 +113,7 @@ impl Default for Config {
             deskflow_port: 24801,
             deskflow_path: String::new(),
             display_id: String::new(),
+            display_identity: String::new(),
             ddc_protocol: Default::default(),
             ddc_auto_protocol: Default::default(),
             local_input: None,
@@ -170,7 +173,9 @@ impl Config {
             "端口无效或重复"
         );
         ensure!(
-            clean(&self.display_id, 512) && clean(&self.deskflow_path, 4096),
+            clean(&self.display_id, 512)
+                && clean(&self.display_identity, 512)
+                && clean(&self.deskflow_path, 4096),
             "显示器或引擎路径无效"
         );
         ensure!(

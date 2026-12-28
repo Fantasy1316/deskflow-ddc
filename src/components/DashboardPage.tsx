@@ -220,7 +220,15 @@ export function DashboardPage({
       {state.config.displayMethod === 'ddc' &&
         Boolean(state.config.displayId) &&
         state.monitors.length > 0 &&
-        !state.monitors.some((m) => m.id === state.config.displayId) && (
+        (() => {
+          const bound = state.monitors.find((m) => m.id === state.config.displayId)
+          return (
+            !bound ||
+            (Boolean(state.config.displayIdentity) &&
+              Boolean(bound.identity) &&
+              bound.identity !== state.config.displayIdentity)
+          )
+        })() && (
           <Card className="flex flex-wrap items-center justify-between gap-4 p-4" role="alert">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">

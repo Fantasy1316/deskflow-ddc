@@ -48,6 +48,11 @@ export const configSchema = z.preprocess(
         .string()
         .max(512)
         .refine((v) => !/[\r\n\0]/.test(v)),
+      displayIdentity: z
+        .string()
+        .max(512)
+        .refine((v) => !/[\r\n\0]/.test(v))
+        .default(''),
       localInput: z.number().int().min(0).max(65535).nullable(),
       ddcProtocol: z.enum(['auto', 'standard', 'input-alt']).default('auto'),
       ddcAutoProtocol: z.enum(['standard', 'input-alt']).default('standard'),
@@ -98,6 +103,7 @@ export function defaultConfig(deviceName: string): Config {
     deskflowPort: 24801,
     deskflowPath: '',
     displayId: '',
+    displayIdentity: '',
     ddcProtocol: 'auto',
     ddcAutoProtocol: 'standard',
     localInput: null,

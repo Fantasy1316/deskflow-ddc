@@ -164,16 +164,17 @@ impl Runtime {
             } else {
                 s.config.peer_input.context("未设置对端输入源")?
             };
+            let display_id = self.verified_display_id().await?;
             self.trace(
                 "display.localWriteRequested",
-                json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
+                json!({"target":target,"monitor":display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
             )
             .await;
             self.platform
-                .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
+                .input_with_protocol(&display_id, value, s.config.input_protocol())
                 .await?;
             Ok(
-                json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
+                json!({"monitor":display_id,"value":value,"inputProtocol":s.config.input_protocol(),
                 "commandAccepted":true,"pictureVerified":false}),
             )
         } else {

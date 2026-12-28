@@ -1410,18 +1410,19 @@ impl Runtime {
                 } else {
                     s.config.peer_input.context("未设置对端输入源")?
                 };
+                let display_id = self.verified_display_id().await?;
                 self.trace(
                     "display.remoteWriteRequested",
-                    json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
+                    json!({"target":target,"monitor":display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
                 )
                 .await;
                 let result = self
                     .platform
-                    .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
+                    .input_with_protocol(&display_id, value, s.config.input_protocol())
                     .await;
                 self.trace(
                     "display.remoteWriteCompleted",
-                    json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
+                    json!({"target":target,"monitor":display_id,"value":value,"inputProtocol":s.config.input_protocol(),
                         "commandAccepted":result.is_ok(),"pictureVerified":false,
                         "error":result.as_ref().err().map(|e|e.to_string())}),
                 )
@@ -1429,7 +1430,7 @@ impl Runtime {
                 result?;
                 ensure!(self.current(link), "共享会话已结束");
                 Ok(
-                    json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
+                    json!({"monitor":display_id,"value":value,"inputProtocol":s.config.input_protocol(),
                     "commandAccepted":true,"pictureVerified":false}),
                 )
             }
