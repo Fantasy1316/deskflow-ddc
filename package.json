@@ -26,6 +26,7 @@
   "dependencies": {
     "@radix-ui/react-popover": "^1.4.1",
     "@radix-ui/react-select": "^2.5.1",
+    "@radix-ui/react-slider": "^1.7.3",
     "@radix-ui/react-switch": "^1.4.6",
     "@radix-ui/react-tabs": "^1.2.6",
     "@tauri-apps/api": "^2.0.0",

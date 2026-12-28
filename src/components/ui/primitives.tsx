@@ -3,6 +3,7 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
+import * as SliderPrimitive from '@radix-ui/react-slider'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -90,6 +91,27 @@ export function Switch({
         )}
       />
     </SwitchPrimitive.Root>
+  )
+}
+
+/* ---------------- Slider (Radix, Flat Monochrome) ---------------- */
+export function Slider({
+  className,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>) {
+  return (
+    <SliderPrimitive.Root
+      className={cn(
+        'relative flex w-full touch-none select-none items-center cursor-pointer data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        className,
+      )}
+      {...props}
+    >
+      <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-input">
+        <SliderPrimitive.Range className="absolute h-full rounded-full bg-primary" />
+      </SliderPrimitive.Track>
+      <SliderPrimitive.Thumb className="block h-3.5 w-3.5 rounded-full border-[1.5px] border-primary bg-card transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
+    </SliderPrimitive.Root>
   )
 }
 

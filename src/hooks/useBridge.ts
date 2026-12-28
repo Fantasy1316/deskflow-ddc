@@ -214,10 +214,34 @@ export function useBridge() {
   }, [perform])
 
   const act = useCallback(
-    (action: Action) =>
-      action.type === 'emergencyStop'
-        ? emergencyStop()
-        : runExclusive((ticket) => perform(action, ticket)),
+    (action: Action) => {
+      if (action.type === 'emergencyStop') {
+        return emergencyStop()
+      }
+      // Lightweight live audio adjustments must not toggle global `busy`
+      // (which would dim/flicker all buttons while dragging the volume slider).
+      if (action.type === 'audioSetVolume' || action.type === 'audioSetMuted') {
+        setState((prev) =>
+          prev.audio
+            ? {
+                ...prev,
+                audio: {
+                  ...prev.audio,
+                  ...(action.type === 'audioSetVolume'
+                    ? { volume: action.volume }
+                    : { muted: action.muted }),
+                },
+              }
+            : prev,
+        )
+        if (!window.screenbridge) return Promise.resolve(true)
+        return window.screenbridge
+          .act(action)
+          .then(() => true)
+          .catch(() => false)
+      }
+      return runExclusive((ticket) => perform(action, ticket))
+    },
     [emergencyStop, runExclusive, perform],
   )
 

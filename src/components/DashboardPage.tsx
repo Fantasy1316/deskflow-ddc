@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { Button, Card, HelpTip, Kbd } from './ui/primitives'
+import { Button, Card, HelpTip, Kbd, Slider } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
 import { DisplaySourcePicker } from './DisplaySourcePicker'
 import type { Action, Snapshot } from '../shared/types'
@@ -77,6 +77,7 @@ export function DashboardPage({
 }: DashboardPageProps) {
   const [dismissedPeers, setDismissedPeers] = useState<string[]>(() => getDismissedPeerDdcPeers())
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false)
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null)
 
   const showPeerDdcUpgrade = shouldRecommendPeerDdcUpgrade(state, dismissedPeers)
   const showPeerDdcRevert = hasPeerDdcInactiveFailure(state, failureMessage)
@@ -602,19 +603,30 @@ export function DashboardPage({
                     <Volume2 className="h-3.5 w-3.5" />
                   )}
                 </Button>
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={100}
-                  value={state.audio.volume}
+                  step={1}
+                  value={[state.audio.muted ? 0 : (volumeDraft ?? state.audio.volume)]}
                   aria-label={t('转发音量')}
-                  onChange={(e) =>
-                    onAction({ type: 'audioSetVolume', volume: Number(e.target.value) })
-                  }
-                  className="h-1.5 w-20 cursor-pointer accent-foreground"
+                  onValueChange={([next]) => {
+                    if (next == null) return
+                    setVolumeDraft(next)
+                    if (state.audio?.muted && next > 0) {
+                      onAction({ type: 'audioSetMuted', muted: false })
+                    }
+                    onAction({ type: 'audioSetVolume', volume: next })
+                  }}
+                  onValueCommit={([next]) => {
+                    setVolumeDraft(null)
+                    if (next != null) {
+                      onAction({ type: 'audioSetVolume', volume: next })
+                    }
+                  }}
+                  className="w-24"
                 />
                 <span className="w-8 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {state.audio.muted ? '0%' : `${state.audio.volume}%`}
+                  {state.audio.muted ? '0%' : `${volumeDraft ?? state.audio.volume}%`}
                 </span>
                 <Button
                   variant="soft"
