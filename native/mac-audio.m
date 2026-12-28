@@ -1,6 +1,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/CoreAudio.h>
 #import <Foundation/Foundation.h>
+#include <dlfcn.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -17,14 +18,25 @@
 #define DDC_HAS_PROCESS_TAP_SDK 0
 #endif
 
+typedef OSStatus (*ddc_create_process_tap_fn)(id description, AudioObjectID *outTapID);
+typedef OSStatus (*ddc_destroy_process_tap_fn)(AudioObjectID inTapID);
+
 typedef void (*ddc_audio_pull_cb)(void *ctx, int16_t *buf, uint32_t sample_count);
 typedef void (*ddc_audio_push_cb)(void *ctx, const int16_t *samples, uint32_t sample_count);
 
 static const Float64 DDC_TARGET_SAMPLE_RATE = 48000.0;
 
+static bool ddc_macos_at_least_14_2(void) {
+    NSOperatingSystemVersion req = {14, 2, 0};
+    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:req];
+}
+
 bool ddc_audio_capture_supported(void) {
 #if DDC_HAS_PROCESS_TAP_SDK
-    if (@available(macOS 14.2, *)) {
+    if (ddc_macos_at_least_14_2()
+        && NSClassFromString(@"CATapDescription") != Nil
+        && dlsym(RTLD_DEFAULT, "AudioHardwareCreateProcessTap") != NULL
+        && dlsym(RTLD_DEFAULT, "AudioHardwareDestroyProcessTap") != NULL) {
         return true;
     }
 #endif
@@ -285,8 +297,18 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
         return NULL;
     }
 #if DDC_HAS_PROCESS_TAP_SDK
-    if (@available(macOS 14.2, *)) {
+    if (ddc_audio_capture_supported()) {
         @autoreleasepool {
+            ddc_create_process_tap_fn create_tap =
+                (ddc_create_process_tap_fn)dlsym(RTLD_DEFAULT, "AudioHardwareCreateProcessTap");
+            ddc_destroy_process_tap_fn destroy_tap =
+                (ddc_destroy_process_tap_fn)dlsym(RTLD_DEFAULT, "AudioHardwareDestroyProcessTap");
+            Class tap_cls = NSClassFromString(@"CATapDescription");
+            if (!create_tap || !destroy_tap || !tap_cls) {
+                ddc_set_err(err_buf, err_cap, "CoreAudio Process Tap symbols unavailable");
+                return NULL;
+            }
+
             // Translate self PID to AudioObjectID so we exclude our own playback audio.
             pid_t self_pid = getpid();
             AudioObjectID self_proc_obj = kAudioObjectUnknown;
@@ -309,13 +331,16 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
                 ? @[ @(self_proc_obj) ]
                 : @[];
 
-            CATapDescription *tap_desc = [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:excluded];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+            CATapDescription *tap_desc = [[tap_cls alloc] initStereoGlobalTapButExcludeProcesses:excluded];
             tap_desc.muteBehavior = CATapUnmuted;
             tap_desc.privateTap = YES;
             tap_desc.name = @"Deskflow DDC Audio Tap";
+#pragma clang diagnostic pop
 
             AudioObjectID tap_id = kAudioObjectUnknown;
-            OSStatus st = AudioHardwareCreateProcessTap(tap_desc, &tap_id);
+            OSStatus st = create_tap(tap_desc, &tap_id);
             if (st != noErr || tap_id == kAudioObjectUnknown) {
                 char msg[128];
                 snprintf(msg, sizeof(msg), "AudioHardwareCreateProcessTap failed (%d)", (int)st);
@@ -333,7 +358,7 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
             };
             st = AudioObjectGetPropertyData(tap_id, &uid_addr, 0, NULL, &uid_size, &tap_uid_cf);
             if (st != noErr || !tap_uid_cf) {
-                AudioHardwareDestroyProcessTap(tap_id);
+                destroy_tap(tap_id);
                 ddc_set_err(err_buf, err_cap, "failed to read process tap UID");
                 return NULL;
             }
@@ -357,7 +382,7 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
             AudioObjectID agg_id = kAudioObjectUnknown;
             st = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)agg_desc, &agg_id);
             if (st != noErr || agg_id == kAudioObjectUnknown) {
-                AudioHardwareDestroyProcessTap(tap_id);
+                destroy_tap(tap_id);
                 char msg[128];
                 snprintf(msg, sizeof(msg), "AudioHardwareCreateAggregateDevice failed (%d)", (int)st);
                 ddc_set_err(err_buf, err_cap, msg);
@@ -381,7 +406,7 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
             ddc_capture_handle *h = (ddc_capture_handle *)calloc(1, sizeof(ddc_capture_handle));
             if (!h) {
                 AudioHardwareDestroyAggregateDevice(agg_id);
-                AudioHardwareDestroyProcessTap(tap_id);
+                destroy_tap(tap_id);
                 ddc_set_err(err_buf, err_cap, "out of memory");
                 return NULL;
             }
@@ -396,7 +421,7 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
             st = AudioDeviceCreateIOProcID(agg_id, ddc_capture_io_proc, h, &h->io_proc_id);
             if (st != noErr) {
                 AudioHardwareDestroyAggregateDevice(agg_id);
-                AudioHardwareDestroyProcessTap(tap_id);
+                destroy_tap(tap_id);
                 free(h);
                 char msg[128];
                 snprintf(msg, sizeof(msg), "AudioDeviceCreateIOProcID failed (%d)", (int)st);
@@ -408,7 +433,7 @@ void *ddc_audio_capture_start(ddc_audio_push_cb cb, void *ctx, char *err_buf, si
             if (st != noErr) {
                 AudioDeviceDestroyIOProcID(agg_id, h->io_proc_id);
                 AudioHardwareDestroyAggregateDevice(agg_id);
-                AudioHardwareDestroyProcessTap(tap_id);
+                destroy_tap(tap_id);
                 free(h);
                 char msg[128];
                 snprintf(msg, sizeof(msg), "AudioDeviceStart failed (%d)", (int)st);
@@ -437,7 +462,11 @@ void ddc_audio_capture_stop(void *raw) {
         h->agg_device_id = kAudioObjectUnknown;
     }
     if (h->tap_id != kAudioObjectUnknown) {
-        AudioHardwareDestroyProcessTap(h->tap_id);
+        ddc_destroy_process_tap_fn destroy_tap =
+            (ddc_destroy_process_tap_fn)dlsym(RTLD_DEFAULT, "AudioHardwareDestroyProcessTap");
+        if (destroy_tap) {
+            destroy_tap(h->tap_id);
+        }
         h->tap_id = kAudioObjectUnknown;
     }
     free(h->scratch);
