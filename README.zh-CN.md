@@ -60,12 +60,12 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 
 ---
 
-## 最新特性亮点（v0.5.0）
+## 最新特性亮点（v0.5.1）
 
-- **全新控制中心 UI（React 19 + Tailwind v4 + Radix UI）**：重构桌面端界面，提供沉浸式无边框标题栏、设备拓扑视图、快捷控制卡片、局域网实时延迟与日志面板，支持浅色/深色主题与完整中英文切换。
-- **单端代理 DDC 与混合切屏闭环**：当一端走 HDMI/扩展坞不支持 DDC 时，可免配本机显示器并由对端代理双向 DDC 切屏，或降级为 Signal Switch 信号切屏；控制中心支持一键升级与失败一键回退，并补齐 Intel Mac 的 Capabilities 探测与信号切屏能力。
-- **6 位数字短配对码 & 应用内自动更新**：彻底告别抄写长密钥；内置签名校验的自动更新器，支持一键下载、进度展示与重启更新。
-- **文件传输性能与稳定性加固**：局域网文件直传切换至 `ring` 硬件加速加密并降低 Wi-Fi 队列抖动；修复 macOS `deskflow-core` 共享内存耗尽导致的反复断连（`--new-instance`）以及 Windows 后台服务在 RDP 远程桌面断开/重连/锁屏后的会话跟随问题。
+- **DDC 切屏更稳更快**：切屏前自动预唤醒目标电脑显示输出，连续读回确认单次写入可靠后智能跳过多余的 250ms 二次补发，并修复 macOS Intel UHD 630 读取 DDC 失败的问题（PR #9）。
+- **Windows 与复杂局域网稳定性加固**：修复 Windows 中文用户名路径（GBK 字节）导致引擎日志读取中断与 12 秒切屏超时，修复 6 位短配对码错误提示与重试耗尽、握手阶段解耦未认证连接阻塞；优先尝试局域网 IPv4 并自动过滤 Clash/代理假 IP（`198.18.0.0/15`）及无效本地地址（`169.254.x.x`）。
+- **休眠恢复与交互细节**：修复 macOS 外接屏休眠/断开后 `display invalid` 导致的引擎死循环重启，改为退避等待并在屏幕唤醒时立即恢复；修复手动停止共享时误弹错误窗口；新增「跟随系统」界面语言选项；优化更新检测避免已为最新版时触发 GitHub API 限流。
+- **延续 v0.5.0 核心能力**：React 19 + Tailwind v4 控制中心、单端代理 DDC 与 Signal Switch 混合切屏、6 位短配对码、签名应用内自动更新与 `ring` 硬件加速文件传输。
 
 更多历史变更见 [更新记录](CHANGELOG.md)。
 
@@ -179,7 +179,7 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.5.0-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.5.1-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 

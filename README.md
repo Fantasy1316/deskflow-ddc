@@ -60,12 +60,12 @@ Deskflow DDC is built for two computers sharing a single monitor. It bundles **D
 
 ---
 
-## Latest Highlights (v0.5.0)
+## Latest Highlights (v0.5.1)
 
-- **Redesigned Control Center (React 19 + Tailwind v4 + Radix UI):** immersive frameless desktop window with live device topology, quick controls, LAN link latency & diagnostics, Light/Dark theme support, and complete English/Chinese localization.
-- **Peer DDC Proxy & hybrid switching loop:** when one machine's HDMI port or dock blocks DDC, delegate bidirectional DDC switching to the DDC-capable peer without local monitor setup, or fall back to Signal Switch — with one-click upgrade/revert in Control Center and full Intel Mac parity.
-- **6-digit pairing & signed in-app updater:** pair devices in seconds without copying long secrets, and download/verify/install future releases directly inside the app.
-- **Transfer speed & reliability fixes:** switched encrypted file streaming to `ring` AES-256-GCM with bounded TCP buffers to eliminate Wi-Fi bufferbloat; fixed macOS `deskflow-core` shared-memory exhaustion (`--new-instance`) and Windows background service session tracking across RDP connect/disconnect/lock cycles.
+- **Smoother DDC Display Switching:** pre-wakes the target computer's display output before switching, adaptively skips the redundant 250 ms supplementary DDC write once readbacks confirm single-write reliability, and fixes Intel UHD 630 DDC reads on macOS (PR #9).
+- **Windows & Complex LAN Reliability:** handles non-UTF-8 (GBK) Windows user path bytes in engine logs without 12 s switch timeouts, fixes 6-digit short PIN error reporting & retry exhaustion, decouples unauthenticated handshakes from active sessions, prioritizes LAN IPv4, and filters proxy fake-IP TUN (`198.18.0.0/15`) & APIPA (`169.254.0.0/16`) interfaces.
+- **Wake Recovery & UX Polish:** backs off macOS `display invalid` reconnect loops until screen wake, suppresses false error dialogs when manually stopping sharing, adds "Follow System" UI language preference, and avoids unnecessary GitHub API update checks when already on the latest version.
+- **Built on v0.5.0 Foundation:** React 19 + Tailwind v4 Control Center, Peer DDC Proxy & Signal Switch hybrid switching, 6-digit pairing, signed in-app updater, and `ring` AES-256-GCM accelerated file transfer.
 
 See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
@@ -161,7 +161,7 @@ Targets Ubuntu 24.04 `x86_64` / `ARM64` under **X11** (Wayland/XWayland full sha
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.5.0-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.5.1-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 
