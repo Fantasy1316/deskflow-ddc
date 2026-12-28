@@ -296,6 +296,13 @@ impl Inner {
     fn reset_ddc_write_learning(&mut self) {
         self.ddc_single_write_confirmed.clear();
         self.ddc_last_write = None;
+        self.persist_ddc_write_learning();
+    }
+    fn persist_ddc_write_learning(&mut self) {
+        if self.store.value.ddc_single_write_confirmed != self.ddc_single_write_confirmed {
+            self.store.value.ddc_single_write_confirmed = self.ddc_single_write_confirmed.clone();
+            let _ = self.store.save();
+        }
     }
     fn sync_short_pin(&mut self) {
         self.state.short_pairing_code = Some(self.short_pin.code.clone());
@@ -401,6 +408,7 @@ impl Runtime {
         let (updates, _) = watch::channel(state.clone());
         let (observed, _) = broadcast::channel(32);
         let (completed, _) = broadcast::channel(32);
+        let persisted_ddc_confirmed = store.value.ddc_single_write_confirmed.clone();
         let runtime = Arc::new(Self {
             transfers: crate::transfer::Manager::new(directory.join("transfers"))?,
             clipboard: clipboard_files::ClipboardCoordinator::new(
@@ -416,7 +424,7 @@ impl Runtime {
                 diagnostic_line: None,
                 short_pin,
                 pending_short_pin: None,
-                ddc_single_write_confirmed: std::collections::HashMap::new(),
+                ddc_single_write_confirmed: persisted_ddc_confirmed,
                 ddc_last_write: None,
             }),
             platform: Platform::new(resources),
@@ -1089,7 +1097,7 @@ impl Runtime {
             i.state.connected = false;
             i.state.last_error = None;
             i.pending_short_pin = None;
-            i.reset_ddc_write_learning();
+            i.ddc_last_write = None;
         }
         if let Some(discovery) = self.discovery.lock().await.as_mut() {
             discovery.stop_advertising();
@@ -1357,6 +1365,7 @@ mod tests {
             value: crate::store::Stored {
                 version: 3,
                 ddc_profiles: vec![],
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
                 startup: crate::startup::Preferences::default(),
                 id: uuid::Uuid::new_v4(),
                 config: Config::default(),

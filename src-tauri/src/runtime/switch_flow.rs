@@ -92,7 +92,9 @@ impl Runtime {
         let confirmed_single = {
             let mut i = self.inner.lock().await;
             if first.is_err() {
-                i.ddc_single_write_confirmed.remove(source);
+                if i.ddc_single_write_confirmed.remove(source).is_some() {
+                    i.persist_ddc_write_learning();
+                }
                 i.ddc_last_write = Some((source.clone(), false));
                 0
             } else {

@@ -284,9 +284,13 @@ impl Runtime {
             if let Some((source, first_ok)) = i.ddc_last_write.take() {
                 if observed && first_ok {
                     let entry = i.ddc_single_write_confirmed.entry(source).or_insert(0);
-                    *entry = (*entry).saturating_add(1).min(2);
-                } else {
-                    i.ddc_single_write_confirmed.remove(&source);
+                    let next = (*entry).saturating_add(1).min(2);
+                    *entry = next;
+                    if next >= 2 {
+                        i.persist_ddc_write_learning();
+                    }
+                } else if i.ddc_single_write_confirmed.remove(&source).is_some() {
+                    i.persist_ddc_write_learning();
                 }
             }
         }

@@ -556,6 +556,7 @@ pub(super) mod tests {
             value: crate::store::Stored {
                 version: 3,
                 ddc_profiles: vec![],
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
                 startup: crate::startup::Preferences::default(),
                 id: uuid::Uuid::new_v4(),
                 config: Config {

@@ -1028,6 +1028,11 @@ export const enMessages: Record<string, string> = {
   '已改回「Signal Switch 信号切屏」并正在重新连接':
     'Reverted to Signal Switch and reconnecting',
   '可升级为「由对端代理 DDC 切屏」': 'Upgrade available: Peer DDC Proxy',
+  '已保存的显示器未在当前设备中检测到': 'Saved display not found on this computer',
+  '换线、换扩展坞或更换接口后显示器标识可能变化，请重新绑定显示器或改用对端代理 DDC。':
+    'Display IDs can change after switching cables, docks, or ports. Re-bind your display or use Peer DDC Proxy.',
+  '重新绑定显示器': 'Re-bind Display',
+  '改用对端代理 DDC': 'Use Peer DDC Proxy',
   '检测到对端（{peerName}）已启用 DDC/CI 切屏。改为「由对端代理 DDC 切屏」可缩短切屏黑屏时间并避免窗口重排。':
     '{peerName} already has DDC/CI enabled. Switching to "Peer DDC Proxy" reduces black-screen delay and avoids window rearrangement.',
   '正在切换并重连…': 'Switching & reconnecting…',

@@ -216,6 +216,38 @@ export function DashboardPage({
         </Card>
       )}
 
+      {state.config.displayMethod === 'ddc' &&
+        Boolean(state.config.displayId) &&
+        state.monitors.length > 0 &&
+        !state.monitors.some((m) => m.id === state.config.displayId) && (
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-4" role="alert">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                <span>{t('已保存的显示器未在当前设备中检测到')}</span>
+              </div>
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                {t('换线、换扩展坞或更换接口后显示器标识可能变化，请重新绑定显示器或改用对端代理 DDC。')}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button size="xs" onClick={() => onNavigate('display')}>
+                {t('重新绑定显示器')}
+              </Button>
+              {!displayOnly && state.connected && state.peerDisplayMethod === 'ddc' && (
+                <Button
+                  variant="soft"
+                  size="xs"
+                  disabled={busy || switchingMethod}
+                  onClick={upgradeToPeerDdc}
+                >
+                  {t('改用对端代理 DDC')}
+                </Button>
+              )}
+            </div>
+          </Card>
+        )}
+
       {showPeerDdcUpgrade && (
         <Card className="flex flex-wrap items-center justify-between gap-4 p-4" role="status">
           <div className="min-w-0 flex-1 space-y-1">

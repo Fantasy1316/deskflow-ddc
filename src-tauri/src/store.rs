@@ -20,6 +20,8 @@ pub struct Stored {
     #[serde(default)]
     pub ddc_profiles: Vec<crate::ddc::Profile>,
     #[serde(default)]
+    pub ddc_single_write_confirmed: std::collections::HashMap<String, u8>,
+    #[serde(default)]
     pub startup: crate::startup::Preferences,
     pub trusted_peer: Option<Pin>,
     #[serde(default)]
@@ -44,6 +46,17 @@ fn decode_settings(bytes: &[u8]) -> Result<Stored> {
                 && p.local_input != p.peer_input),
         "显示器历史配置无效；未覆盖原文件"
     );
+    ensure!(
+        value.ddc_single_write_confirmed.len() <= 32
+            && value
+                .ddc_single_write_confirmed
+                .keys()
+                .all(|k| !k.is_empty() && k.len() <= 128 && !k.contains(['\n', '\r', '\0'])),
+        "显示器切屏学习状态无效；未覆盖原文件"
+    );
+    for count in value.ddc_single_write_confirmed.values_mut() {
+        *count = (*count).min(2);
+    }
     if value.version == 2 {
         // Apply the safer default once; preserve identity, pairing and layout.
         value.config.cross_screen_video = "manual".into();
@@ -83,6 +96,7 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored {
                 version: 3,
                 ddc_profiles: vec![],
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
                 startup: crate::startup::Preferences::default(),
                 id: Uuid::new_v4(),
                 config: Config::default(),
@@ -214,6 +228,7 @@ mod tests {
         Stored {
             version: 3,
             ddc_profiles: vec![],
+            ddc_single_write_confirmed: std::collections::HashMap::new(),
             startup: crate::startup::Preferences::default(),
             id: Uuid::new_v4(),
             config: Config::default(),
@@ -319,6 +334,7 @@ mod tests {
             value: Stored {
                 version: 3,
                 ddc_profiles: vec![],
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
                 startup: crate::startup::Preferences::default(),
                 id: Uuid::new_v4(),
                 config: Config::default(),
@@ -339,6 +355,7 @@ mod tests {
             let original = Stored {
                 version: 2,
                 ddc_profiles: vec![],
+                ddc_single_write_confirmed: std::collections::HashMap::new(),
                 startup: crate::startup::Preferences::default(),
                 id: Uuid::new_v4(),
                 config: Config {
