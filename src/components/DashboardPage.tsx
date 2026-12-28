@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { Button, Card, HelpTip, Kbd, Slider } from './ui/primitives'
+import { Badge, Button, Card, HelpTip, Kbd, Slider } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
 import { DisplaySourcePicker } from './DisplaySourcePicker'
 import type { Action, Snapshot } from '../shared/types'
@@ -546,10 +546,10 @@ export function DashboardPage({
           <div className="flex min-w-0 items-center gap-3">
             <div
               className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
                 state.audio?.mode && state.audio.mode !== 'off'
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-secondary text-muted-foreground',
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-secondary text-foreground',
               )}
             >
               {state.audio?.muted ? (
@@ -562,16 +562,16 @@ export function DashboardPage({
               <div className="flex items-center gap-2 text-[14px] font-medium text-foreground">
                 <span>{t('跨设备音频转发')}</span>
                 {state.audio?.mode === 'receiving' && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <Badge>
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     {t('接收中 · 48 kHz')}
-                  </span>
+                  </Badge>
                 )}
                 {state.audio?.mode === 'sending' && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <Badge>
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     {t('发送中 · 48 kHz')}
-                  </span>
+                  </Badge>
                 )}
               </div>
               <div className="mt-0.5 truncate text-[12px] text-muted-foreground">
