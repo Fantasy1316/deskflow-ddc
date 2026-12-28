@@ -1079,6 +1079,7 @@ impl Runtime {
             i.state.running = false;
             i.state.listening = false;
             i.state.connected = false;
+            i.state.last_error = None;
             i.pending_short_pin = None;
             i.reset_ddc_write_learning();
         }

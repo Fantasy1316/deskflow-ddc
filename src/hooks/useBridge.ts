@@ -116,6 +116,11 @@ export function useBridge() {
         } else {
           await window.screenbridge.act(action)
           if (ticket !== generationRef.current) return false
+          if (action.type === 'stop') {
+            actionFailureRef.current = null
+            setActionFailure(null)
+            setDismissedRuntimeError(stateRef.current.lastError)
+          }
           if (action.type === 'emergencyStop') {
             actionFailureRef.current = null
             setActionFailure(null)

@@ -558,17 +558,22 @@ impl Runtime {
                     tokio::spawn(async move {
                         let _permit = permit;
                         let result = this
-                            .run_socket(socket, epoch, id, true, "incoming", cancel)
+                            .run_socket(socket, epoch, id, true, "incoming", cancel.clone())
                             .await;
                         if let Err(e) = result {
-                            this.log("error", &format!("来自 {address} 的连接结束：{e}"))
-                                .await;
+                            if !cancel.is_cancelled() && this.epoch.load(Ordering::Acquire) == epoch
+                            {
+                                this.log("error", &format!("来自 {address} 的连接结束：{e}"))
+                                    .await;
+                            }
                         }
                         this.cleanup_session(epoch, id).await;
                     });
                 }
                 Err(e) => {
-                    self.log("error", &format!("控制监听失败：{e}")).await;
+                    if !cancel.is_cancelled() && self.epoch.load(Ordering::Acquire) == epoch {
+                        self.log("error", &format!("控制监听失败：{e}")).await;
+                    }
                     break;
                 }
             }
@@ -656,7 +661,11 @@ impl Runtime {
                         )
                         .await;
                     }
-                    Err(e) => self.log("error", &e.to_string()).await,
+                    Err(e) => {
+                        if !cancel.is_cancelled() && self.epoch.load(Ordering::Acquire) == epoch {
+                            self.log("error", &e.to_string()).await;
+                        }
+                    }
                 }
             }
             let known = {
@@ -748,14 +757,16 @@ impl Runtime {
                         .await;
                     let verified = self.snapshot().await.connected;
                     if let Err(e) = result {
-                        self.log(
-                            "error",
-                            &format!(
-                                "连接 {}（{}）结束：{e}",
-                                candidate.address, candidate.source
-                            ),
-                        )
-                        .await;
+                        if !cancel.is_cancelled() && self.epoch.load(Ordering::Acquire) == epoch {
+                            self.log(
+                                "error",
+                                &format!(
+                                    "连接 {}（{}）结束：{e}",
+                                    candidate.address, candidate.source
+                                ),
+                            )
+                            .await;
+                        }
                     }
                     self.cleanup_session(epoch, id).await;
                     if verified {
