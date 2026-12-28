@@ -64,7 +64,6 @@ export const configSchema = z.preprocess(
         .max(128)
         .regex(/^[a-zA-Z0-9_-]*$/)
         .default(''),
-      edgeFileDrop: z.boolean().default(true),
     })
     .strict()
     .superRefine((c, ctx) => {
@@ -111,6 +110,5 @@ export function defaultConfig(deviceName: string): Config {
     layoutSide: 'off',
     crossScreenVideo: 'manual',
     retainedDisplayId: '',
-    edgeFileDrop: true,
   }
 }

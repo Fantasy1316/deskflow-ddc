@@ -709,9 +709,6 @@ export const enMessages: Record<string, string> = {
     'Move input only if target has an independent screen; otherwise switch display',
   '本机独立屏幕（共用显示器显示另一台电脑时仍可见）':
     'Local independent screen (stays visible when shared monitor shows the other PC)',
-  '屏幕边缘拖放传文件': 'Screen-edge drag & drop file transfer',
-  '已连接且启用跨屏布局时，拖动文件至跨屏边缘自动弹出传输浮窗。':
-    'Pop up the file drop panel when dragging files to the shared screen edge.',
   '没有独立屏幕，仅使用共用显示器': 'No independent screen — shared monitor only',
   '原配置的内置屏幕': 'Previously configured built-in display',
   '所选屏幕已断开，请重新选择': 'Selected display disconnected — choose another',

@@ -2,49 +2,6 @@ use super::*;
 #[cfg(not(target_os = "macos"))]
 use tauri::PhysicalPosition;
 
-pub(super) fn place_at_edge(
-    window: &WebviewWindow,
-    anchor: super::edge::EdgeAnchor,
-    panel_height: f64,
-) -> Result<()> {
-    let (x, y) = super::edge::panel_origin_for_edge(
-        &anchor.bounds,
-        anchor.cursor,
-        anchor.edge,
-        WIDTH,
-        panel_height,
-        12.0,
-    );
-    #[cfg(target_os = "macos")]
-    return super::macos::place_at_edge(window, x, y, panel_height);
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let monitor = window
-            .monitor_from_point(anchor.cursor.x, anchor.cursor.y)
-            .ok()
-            .flatten()
-            .or_else(|| window.primary_monitor().ok().flatten())
-            .ok_or_else(|| anyhow::anyhow!("无法读取鼠标所在屏幕"))?;
-        let scale = monitor.scale_factor();
-        let width = (WIDTH * scale).round() as u32;
-        let height = (panel_height * scale).round() as u32;
-        // On Windows/Linux, pointer::cursor() and bounds are in physical pixels;
-        // compute origin with scaled panel dimensions and clamp to the display.
-        let (px, py) = super::edge::panel_origin_for_edge(
-            &anchor.bounds,
-            anchor.cursor,
-            anchor.edge,
-            width as f64,
-            height as f64,
-            (12.0 * scale).round(),
-        );
-        window.set_size(tauri::PhysicalSize::new(width, height))?;
-        window.set_position(PhysicalPosition::new(px.round() as i32, py.round() as i32))?;
-        Ok(())
-    }
-}
-
 pub(super) fn place(
     app: &tauri::AppHandle,
     window: &WebviewWindow,

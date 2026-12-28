@@ -1,5 +1,4 @@
 #import <AppKit/AppKit.h>
-#import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
 
 typedef bool (*DDCFileDropAction)(int32_t kind, const char *paths);
@@ -192,62 +191,6 @@ bool ddc_file_drop_place(void *statusItem, void *panel, double width, double hei
         CGPathRelease(path);
         path = flipped;
     }
-    mask.path = path;
-    CGPathRelease(path);
-    content.layer.mask = mask;
-    [window invalidateShadow];
-    observePanel(window, callback);
-    return true;
-}
-
-bool ddc_file_drop_primary_button_down(void) {
-    return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft);
-}
-
-bool ddc_file_drop_is_dragging_files(void) {
-    if (!NSThread.isMainThread) return false;
-    if (!ddc_file_drop_primary_button_down()) return false;
-    NSPasteboard *drag = [NSPasteboard pasteboardWithName:NSPasteboardNameDrag];
-    return drag && [drag canReadObjectForClasses:@[NSURL.class]
-        options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
-}
-
-bool ddc_file_drop_place_at_edge(
-    void *panel,
-    double x,
-    double y,
-    double width,
-    double height,
-    DDCFileDropAction callback
-) {
-    if (!NSThread.isMainThread || !panel) return false;
-    NSWindow *window = (__bridge NSWindow *)panel;
-    NSScreen *primary = NSScreen.screens.firstObject ?: NSScreen.mainScreen;
-    if (!primary) return false;
-    CGFloat primaryHeight = NSMaxY(primary.frame);
-    // Convert top-left logical coordinates (CG/CoreGraphics) to AppKit bottom-left.
-    CGFloat cocoaY = primaryHeight - y - height;
-    NSPoint targetCenter = NSMakePoint(x + width / 2.0, cocoaY + height / 2.0);
-    NSScreen *screen = primary;
-    for (NSScreen *candidate in NSScreen.screens) {
-        if (NSPointInRect(targetCenter, candidate.frame)) {
-            screen = candidate;
-            break;
-        }
-    }
-    NSRect work = screen.visibleFrame;
-    NSRect frame = NSMakeRect(x, cocoaY, width, height);
-    frame.origin.x = fmax(NSMinX(work), fmin(frame.origin.x, NSMaxX(work) - width));
-    frame.origin.y = fmax(NSMinY(work), fmin(frame.origin.y, NSMaxY(work) - height));
-    [window setFrame:frame display:NO];
-    window.opaque = NO;
-    window.backgroundColor = NSColor.clearColor;
-    window.hasShadow = YES;
-    NSView *content = window.contentView;
-    content.wantsLayer = YES;
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    mask.frame = content.bounds;
-    CGPathRef path = CGPathCreateWithRoundedRect(CGRectMake(0, 0, width, height), 14, 14, NULL);
     mask.path = path;
     CGPathRelease(path);
     content.layer.mask = mask;
