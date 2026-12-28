@@ -112,6 +112,16 @@ export interface OutputDisplay extends CursorDisplay {
   mirrored?: boolean
   unavailableReason?: string | null
 }
+export interface AudioStatus {
+  mode: 'off' | 'sending' | 'receiving'
+  muted: boolean
+  volume: number
+  captureSupported: boolean
+  playbackSupported: boolean
+  peerSupported: boolean
+  peerCaptureSupported: boolean
+  error?: string | null
+}
 export interface ClipboardSyncNotice {
   kind: 'syncing' | 'ready' | 'tooLarge' | 'failed'
   label: string
@@ -172,6 +182,7 @@ export interface Snapshot {
   preview: boolean
   controlRttMs?: number | null
   clipboardSync?: ClipboardSyncNotice | null
+  audio?: AudioStatus
 }
 export type { Action } from './actions.js'
 import type { Action } from './actions.js'

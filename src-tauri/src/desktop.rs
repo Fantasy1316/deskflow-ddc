@@ -110,6 +110,15 @@ pub enum Action {
         token: uuid::Uuid,
     },
     LockPeer {},
+    AudioStartReceive {},
+    AudioStartSend {},
+    AudioStop {},
+    AudioSetVolume {
+        volume: u8,
+    },
+    AudioSetMuted {
+        muted: bool,
+    },
     InstallWindowsService {},
     RemoveWindowsService {},
     CheckWindowsService {},
@@ -252,6 +261,11 @@ async fn dispatch(app: &tauri::AppHandle, runtime: &Arc<Runtime>, action: Action
                 .await
         }
         Action::LockPeer {} => runtime.lock_peer().await,
+        Action::AudioStartReceive {} => runtime.audio_start_receive().await,
+        Action::AudioStartSend {} => runtime.audio_start_send().await,
+        Action::AudioStop {} => runtime.audio_stop().await,
+        Action::AudioSetVolume { volume } => runtime.audio_set_volume(volume).await,
+        Action::AudioSetMuted { muted } => runtime.audio_set_muted(muted).await,
         Action::InstallWindowsService {} => runtime.manage_windows_service(false).await,
         Action::RemoveWindowsService {} => runtime.manage_windows_service(true).await,
         Action::CheckWindowsService {} => runtime.refresh_windows_service().await,

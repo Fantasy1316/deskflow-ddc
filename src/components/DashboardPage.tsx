@@ -6,6 +6,8 @@ import {
   Keyboard,
   MousePointer2,
   RefreshCw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { Button, Card, HelpTip, Kbd } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
@@ -503,6 +505,152 @@ export function DashboardPage({
             </div>
           </Card>
         </div>
+      )}
+
+      {/* Cross-Device Audio Forwarding Bar */}
+      {!displayOnly && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={cn(
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                state.audio?.mode && state.audio.mode !== 'off'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-secondary text-muted-foreground',
+              )}
+            >
+              {state.audio?.muted ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[14px] font-medium text-foreground">
+                <span>{t('跨设备音频转发')}</span>
+                {state.audio?.mode === 'receiving' && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {t('接收中 · 48 kHz')}
+                  </span>
+                )}
+                {state.audio?.mode === 'sending' && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {t('发送中 · 48 kHz')}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                {state.audio?.error
+                  ? state.audio.error
+                  : state.audio?.mode === 'receiving'
+                    ? t('正在通过本机默认音频设备播放对端声音')
+                    : state.audio?.mode === 'sending'
+                      ? t('正在将本机系统声音低延迟转发至对端播放')
+                      : t('无需虚拟声卡，低延迟局域网加密转发系统声音')}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {state.audio?.mode === 'receiving' && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={state.audio.muted ? t('取消静音') : t('静音')}
+                  onClick={() =>
+                    onAction({ type: 'audioSetMuted', muted: !state.audio?.muted })
+                  }
+                >
+                  {state.audio.muted ? (
+                    <VolumeX className="h-3.5 w-3.5" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={state.audio.volume}
+                  aria-label={t('转发音量')}
+                  onChange={(e) =>
+                    onAction({ type: 'audioSetVolume', volume: Number(e.target.value) })
+                  }
+                  className="h-1.5 w-20 cursor-pointer accent-foreground"
+                />
+                <span className="w-8 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {state.audio.muted ? '0%' : `${state.audio.volume}%`}
+                </span>
+                <Button
+                  variant="soft"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => onAction({ type: 'audioStop' })}
+                >
+                  {t('停止音频')}
+                </Button>
+              </>
+            )}
+            {state.audio?.mode === 'sending' && (
+              <Button
+                variant="soft"
+                size="xs"
+                disabled={busy}
+                onClick={() => onAction({ type: 'audioStop' })}
+              >
+                {t('停止音频')}
+              </Button>
+            )}
+            {(!state.audio || state.audio.mode === 'off') && (
+              <>
+                <Button
+                  variant="soft"
+                  size="xs"
+                  disabled={
+                    busy ||
+                    !state.connected ||
+                    !state.audio?.peerSupported ||
+                    state.audio?.peerCaptureSupported === false ||
+                    state.audio?.playbackSupported === false
+                  }
+                  title={
+                    !state.connected
+                      ? t('连接对端后可用')
+                      : state.audio?.peerCaptureSupported === false
+                        ? t('对端系统暂不支持音频采集')
+                        : undefined
+                  }
+                  onClick={() => onAction({ type: 'audioStartReceive' })}
+                >
+                  {t('接收对端声音')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={
+                    busy ||
+                    !state.connected ||
+                    !state.audio?.peerSupported ||
+                    state.audio?.captureSupported === false
+                  }
+                  title={
+                    !state.connected
+                      ? t('连接对端后可用')
+                      : state.audio?.captureSupported === false
+                        ? t('本机系统暂不支持音频采集（macOS 需 14.2+）')
+                        : undefined
+                  }
+                  onClick={() => onAction({ type: 'audioStartSend' })}
+                >
+                  {t('发送本机声音')}
+                </Button>
+              </>
+            )}
+          </div>
+        </Card>
       )}
 
       {/* Full-width Shortcut Row */}

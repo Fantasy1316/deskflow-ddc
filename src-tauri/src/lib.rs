@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod clipboard_files;
 pub mod ddc;
 pub mod diagnostics;

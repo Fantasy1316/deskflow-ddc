@@ -980,6 +980,8 @@ mod tests {
             output_protocol: crate::output_guard::PROTOCOL,
             file_protocol: 1,
             clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
+            audio_protocol: crate::audio::PROTOCOL,
+            audio_capture_supported: true,
             lock_control: true,
             app_version: env!("CARGO_PKG_VERSION").into(),
             id: uuid::Uuid::new_v4(),

@@ -274,6 +274,10 @@ pub struct Identity {
     #[serde(default)]
     pub clipboard_file_protocol: u8,
     #[serde(default)]
+    pub audio_protocol: u8,
+    #[serde(default)]
+    pub audio_capture_supported: bool,
+    #[serde(default)]
     pub lock_control: bool,
     #[serde(default)]
     pub app_version: String,

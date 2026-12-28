@@ -2,5 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>NSLocalNetworkUsageDescription</key><string>发现并连接您配对的电脑，协调显示器与键鼠切换。</string>
+<key>NSAudioCaptureUsageDescription</key><string>将本机系统音频低延迟转发到已配对的另一台电脑播放。</string>
 <key>NSBonjourServices</key><array><string>_deskflow-ddc._tcp</string></array>
 </dict></plist>

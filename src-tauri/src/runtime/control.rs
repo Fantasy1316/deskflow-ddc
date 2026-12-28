@@ -1154,6 +1154,9 @@ impl Runtime {
             i.state.reset_display();
         }
         i.state.control_disconnected();
+        self.audio.stop();
+        self.audio.set_peer_capabilities(false, false);
+        i.state.audio = self.audio.status();
         if let Err(error) = self.update_receiver_route(&i.state) {
             let _ = i.diagnostics.record(
                 "input.receiverRouteFailed",
@@ -1214,6 +1217,11 @@ impl Runtime {
                 modifier_mapping: peer.modifier_mapping,
             });
             i.state.peer_display_method = Some(peer.display_method);
+            self.audio.set_peer_capabilities(
+                peer.audio_protocol == crate::audio::PROTOCOL,
+                peer.audio_capture_supported,
+            );
+            i.state.audio = self.audio.status();
             i.state.session_layout = Some(if c_role(&i.state.config) {
                 Layout {
                     host_side: i.state.config.layout_side.clone(),
@@ -1276,6 +1284,26 @@ impl Runtime {
                 let id: uuid::Uuid = serde_json::from_value(payload)?;
                 let invite = self.handle_clipboard_files_pull(link, id).await?;
                 Ok(serde_json::to_value(invite)?)
+            }
+            "audio-start-send" => {
+                ensure!(
+                    peer.audio_protocol == crate::audio::PROTOCOL,
+                    "对端未声明音频转发协议"
+                );
+                self.handle_audio_start_send(link, payload).await?;
+                Ok(json!(true))
+            }
+            "audio-start-receive" => {
+                ensure!(
+                    peer.audio_protocol == crate::audio::PROTOCOL,
+                    "对端未声明音频转发协议"
+                );
+                let offer = self.handle_audio_start_receive(link).await?;
+                Ok(serde_json::to_value(offer)?)
+            }
+            "audio-stop" => {
+                self.handle_audio_stop().await?;
+                Ok(json!(true))
             }
             "ping" => Ok(json!("pong")),
             "detect-display-source" => {

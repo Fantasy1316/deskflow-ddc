@@ -583,6 +583,7 @@ pub(super) mod tests {
                 directory.join("clipboard-cache"),
                 backend,
             ),
+            audio: crate::audio::AudioEngine::new(),
             updates: watch::channel(state.clone()).0,
             source_reminders: watch::channel(0).0,
             inner: Mutex::new(Inner {

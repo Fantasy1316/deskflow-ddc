@@ -1293,6 +1293,8 @@ mod tests {
             output_protocol: 1,
             file_protocol: 1,
             clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
+            audio_protocol: crate::audio::PROTOCOL,
+            audio_capture_supported: true,
             lock_control: false,
             app_version: env!("CARGO_PKG_VERSION").into(),
             id,

@@ -1,3 +1,4 @@
+mod audio_bridge;
 mod clipboard_files;
 pub(crate) use clipboard_files::{ClipboardNotice, ClipboardNoticeKind};
 mod control;
@@ -132,6 +133,7 @@ pub struct Snapshot {
     pub connection: Option<Value>,
     pub control_rtt_ms: Option<u64>,
     pub clipboard_sync: Option<ClipboardNotice>,
+    pub audio: crate::audio::AudioStatus,
 }
 impl Snapshot {
     fn new(store: &Store, diagnostics: &Diagnostics) -> Self {
@@ -189,6 +191,7 @@ impl Snapshot {
             connection: None,
             control_rtt_ms: None,
             clipboard_sync: None,
+            audio: crate::audio::AudioStatus::default(),
         }
     }
     fn control_connected(&mut self, host: String) {
@@ -336,6 +339,7 @@ struct Completed {
 pub struct Runtime {
     pub transfers: Arc<crate::transfer::Manager>,
     pub(crate) clipboard: clipboard_files::ClipboardCoordinator,
+    pub(crate) audio: crate::audio::AudioEngine,
     inner: Mutex<Inner>,
     pub platform: Platform,
     discovery: Mutex<Option<Discovery>>,
@@ -403,6 +407,7 @@ impl Runtime {
                 directory.join("clipboard-cache"),
                 crate::clipboard_files::system_backend(),
             ),
+            audio: crate::audio::AudioEngine::new(),
             inner: Mutex::new(Inner {
                 store,
                 state,
@@ -855,6 +860,8 @@ impl Runtime {
             output_protocol: crate::output_guard::PROTOCOL,
             file_protocol: 1,
             clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
+            audio_protocol: crate::audio::PROTOCOL,
+            audio_capture_supported: crate::audio::capture_supported(),
             lock_control: platform() == "win32",
             app_version: env!("CARGO_PKG_VERSION").into(),
             id: i.store.value.id,
@@ -1068,6 +1075,7 @@ impl Runtime {
         }
         self.active_session.store(0, Ordering::Release);
         self.clear_clipboard_session().await;
+        self.stop_audio_local().await;
         self.topology_ready.send_replace(true);
         let network_result = if let Some((_, task)) = network {
             task.await.context("等待网络监听退出失败")
@@ -1435,6 +1443,8 @@ mod tests {
             output_protocol: crate::output_guard::PROTOCOL,
             file_protocol: 1,
             clipboard_file_protocol: crate::clipboard_files::PROTOCOL,
+            audio_protocol: crate::audio::PROTOCOL,
+            audio_capture_supported: true,
             lock_control: true,
             app_version: env!("CARGO_PKG_VERSION").into(),
             id: uuid::Uuid::new_v4(),

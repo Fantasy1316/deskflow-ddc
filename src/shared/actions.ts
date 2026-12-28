@@ -15,6 +15,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('restoreOutput'), token: z.string().uuid() }).strict(),
   z.object({ type: z.literal('scanDisplays'), method: z.enum(['ddc', 'signal', 'peer-ddc']) }).strict(),
   z.object({ type: z.literal('testInput'), value: z.number().int().min(0).max(65535) }).strict(),
+  z.object({ type: z.literal('audioSetVolume'), volume: z.number().int().min(0).max(100) }).strict(),
+  z.object({ type: z.literal('audioSetMuted'), muted: z.boolean() }).strict(),
   z
     .object({
       type: z.literal('detectDdc'),
@@ -32,6 +34,9 @@ export const actionSchema = z.discriminatedUnion('type', [
       'detectDisplaySource',
       'emergencyStop',
       'lockPeer',
+      'audioStartReceive',
+      'audioStartSend',
+      'audioStop',
       'installWindowsService',
       'removeWindowsService',
       'checkWindowsService',
