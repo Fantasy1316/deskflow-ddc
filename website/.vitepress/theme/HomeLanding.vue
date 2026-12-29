@@ -186,7 +186,9 @@ const copy = computed(() =>
       },
 )
 
-const dashboardSrc = withBase('/dashboard.jpg')
+const dashboardSrc = computed(() =>
+  withBase(props.lang === 'en' ? '/dashboard-en.jpg' : '/dashboard.jpg'),
+)
 </script>
 
 <template>

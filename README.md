@@ -27,7 +27,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/dashboard.jpg" alt="Deskflow DDC Control Center" width="860" />
+  <img src="docs/images/dashboard-en.jpg" alt="Deskflow DDC Control Center" width="860" />
 </p>
 
 Deskflow DDC is built for two computers sharing a single monitor. It bundles **Deskflow 1.27.0**, so no separate input-sharing installation is needed. Either computer can host the physical keyboard and mouse; roles are independent of the OS (Mac + Windows, Mac + Mac, Windows + Windows, etc.).

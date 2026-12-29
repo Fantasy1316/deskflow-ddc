@@ -3,7 +3,8 @@ import { defineConfig, type HeadConfig } from 'vitepress'
 const SITE_ORIGIN = 'https://fantasy1316.github.io'
 const BASE_PATH = '/deskflow-ddc/'
 const SITE_URL = `${SITE_ORIGIN}${BASE_PATH}`
-const OG_IMAGE = `${SITE_URL}dashboard.jpg`
+const OG_IMAGE_ZH = `${SITE_URL}dashboard.jpg`
+const OG_IMAGE_EN = `${SITE_URL}dashboard-en.jpg`
 
 const ZH_KEYWORDS =
   'Deskflow DDC, 一屏双机, 软件 KVM, DDC/CI 切换输入源, 显示器切源软件, Mac Windows 共用显示器, 对端代理 DDC, Signal Switch 信号切屏, 跨设备音频转发, 键鼠共享, 局域网文件传输'
@@ -26,7 +27,7 @@ function buildSoftwareJsonLd(isEn: boolean) {
     operatingSystem: 'macOS 14+, Windows 10, Windows 11, Ubuntu 24.04',
     url: isEn ? `${SITE_URL}en/` : SITE_URL,
     downloadUrl: 'https://github.com/Fantasy1316/deskflow-ddc/releases/latest',
-    image: OG_IMAGE,
+    image: isEn ? OG_IMAGE_EN : OG_IMAGE_ZH,
     license: 'https://opensource.org/licenses/MIT',
     description: isEn
       ? 'Open-source software KVM combining DDC/CI, Peer DDC Proxy & Signal Switch monitor input switching with encrypted LAN keyboard, mouse, clipboard, file, and audio sharing.'
@@ -139,11 +140,11 @@ export default defineConfig({
       ['meta', { property: 'og:title', content: pageTitle }],
       ['meta', { property: 'og:description', content: pageDescription }],
       ['meta', { property: 'og:url', content: canonicalUrl }],
-      ['meta', { property: 'og:image', content: OG_IMAGE }],
+      ['meta', { property: 'og:image', content: isEn ? OG_IMAGE_EN : OG_IMAGE_ZH }],
       ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
       ['meta', { name: 'twitter:title', content: pageTitle }],
       ['meta', { name: 'twitter:description', content: pageDescription }],
-      ['meta', { name: 'twitter:image', content: OG_IMAGE }],
+      ['meta', { name: 'twitter:image', content: isEn ? OG_IMAGE_EN : OG_IMAGE_ZH }],
     )
 
     if (relPath === '' || relPath === 'en/') {
