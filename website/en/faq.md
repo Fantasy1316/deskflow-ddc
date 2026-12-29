@@ -48,6 +48,9 @@ Windows isolates the Secure Desktop from normal user processes. On a Windows Cli
 ### Q: Why doesn't my mouse cross the screen edge?
 Edge crossing defaults to **Off** on fresh installs. Stop sharing on the Host, open **Sharing Settings → Screen Layout**, place the two screens relative to each other, save, and restart sharing.
 
+### Q: My Windows PC has no speakers or headphones — can it still forward audio to my Mac?
+**Yes, as long as Windows has at least one active playback endpoint** (otherwise Windows does not render audio and WASAPI Loopback fails with `0x80070490`). Press `Win + R` → `mmsys.cpl` to see if you can enable onboard **Realtek Digital Output**; if only unplugged speakers appear, install the free ~1 MB **[VB-CABLE](https://vb-audio.com/Cable/)** driver and set `CABLE Input` as your default playback device. See [Audio Troubleshooting](/en/guide/troubleshooting#_3-cross-device-audio-receiving-or-sending-fails-no-output-device-on-windows) for step-by-step instructions.
+
 ---
 
 ## Security & Updates
