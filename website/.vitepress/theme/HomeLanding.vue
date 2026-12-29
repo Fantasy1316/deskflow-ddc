@@ -20,8 +20,8 @@ const copy = computed(() =>
         secondaryBtn: 'Get Started',
         shortcutLabel: 'Default switch shortcut',
         shortcutMeta: 'Switches monitor input & cursor focus together',
-        windowCaption: 'Deskflow DDC Control Center · live LAN latency, quick controls, and active source',
-        windowPills: ['DDC/CI 0x60 / 0xF4', 'Peer DDC Proxy', 'Signal Switch', '6-Digit Pairing'],
+        windowCaption: 'Deskflow DDC Control Center · live LAN latency, quick controls, audio forwarding, and active source',
+        windowPills: ['DDC/CI 0x60 / 0xF4', 'Peer DDC Proxy', 'Audio Forwarding', '6-Digit Pairing'],
         flowHeading: 'What happens in one keypress',
         flowSub: 'Three coordinated steps keep video and input aligned instead of leaving your cursor on a blank screen.',
         steps: [
@@ -37,8 +37,8 @@ const copy = computed(() =>
           },
           {
             num: '03',
-            title: 'Carry clipboard and files across',
-            body: 'Copies text, images, and files between machines directly over LAN with ring AES-256-GCM acceleration, background QoS pacing, and pinned TLS certificate verification.',
+            title: 'Carry clipboard, files, and audio across',
+            body: 'Copies text, images, and files directly over LAN with ring AES-256-GCM acceleration, and streams 48 kHz stereo system audio over an isolated encrypted UDP channel — with zero virtual audio drivers.',
           },
         ],
         hardwareHeading: 'Built for real cables, docks, and monitor firmware',
@@ -66,12 +66,12 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: 'Redesigned Control Center with Light/Dark themes and native Overlay titlebar, native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, Peer DDC Proxy, Signal Switch, and signed in-app updates — no BetterDisplay required.',
+            detail: 'Control Center with Light/Dark themes and native Overlay titlebar, native DDC/CI (IOAVService & IOKit/I²C), MCCS 0xF3 Capabilities probe, Peer DDC Proxy, Signal Switch, macOS 14.2+ Core Audio Process Tap forwarding, and signed in-app updates — no BetterDisplay or virtual driver required.',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 Installer & Portable',
-            detail: 'Frameless Control Center with Light/Dark themes, DXVA2 DDC/CI & Capabilities probe, Peer DDC Proxy, Signal Switch, and optional Windows Service supporting lock screen, UAC, and RDP session transitions.',
+            detail: 'Frameless Control Center with Light/Dark themes, DXVA2 DDC/CI with hardware-fingerprint display binding (immune to DISPLAY1/DISPLAY2 slot swaps), WASAPI Loopback audio forwarding, Peer DDC Proxy, Signal Switch, and optional Windows Service supporting lock screen, UAC, and RDP.',
           },
           {
             name: 'Ubuntu 24.04',
@@ -106,8 +106,8 @@ const copy = computed(() =>
         secondaryBtn: '快速上手',
         shortcutLabel: '默认协同切屏快捷键',
         shortcutMeta: '同步切换显示器输入源与键鼠焦点',
-        windowCaption: 'Deskflow DDC 控制中心 · 实时显示局域网延迟、快捷控制与当前画面来源',
-        windowPills: ['DDC/CI 0x60 / 0xF4', '对端代理 DDC', 'Signal Switch 信号切屏', '6 位短码配对'],
+        windowCaption: 'Deskflow DDC 控制中心 · 实时显示局域网延迟、快捷控制、跨设备音频转发与当前画面来源',
+        windowPills: ['DDC/CI 0x60 / 0xF4', '对端代理 DDC', '跨设备音频转发', '6 位短码配对'],
         flowHeading: '按一次快捷键，背后完成三件事',
         flowSub: '画面切换与键鼠归属由同一套状态机协同，避免切完画面键盘却还留在另一台电脑。',
         steps: [
@@ -123,8 +123,8 @@ const copy = computed(() =>
           },
           {
             num: '03',
-            title: '同步剪贴板与局域网文件',
-            body: '跨设备复制粘贴文字、图片与文件，支持托盘拖放点对点大文件传输；采用 ring AES-256-GCM 硬件加速与后台流量优先级，传大文件不拖慢鼠标响应。',
+            title: '同步剪贴板、文件与跨设备音频',
+            body: '跨设备复制粘贴文字、图片与文件，支持 ring AES-256-GCM 硬件加速大文件直传；同时内置免虚拟声卡的 48 kHz 立体声低延迟加密音频转发，两台电脑的声音可汇聚到同一副耳机播放。',
           },
         ],
         hardwareHeading: '为真实线缆、扩展坞与显示器固件而设计',
@@ -152,12 +152,12 @@ const copy = computed(() =>
           {
             name: 'macOS 14+',
             meta: 'Apple Silicon & Intel',
-            detail: '全新控制中心支持浅色/深色主题与原生 Overlay 标题栏，内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测、对端代理 DDC、Signal Switch 信号切屏与应用内签名更新，无需安装 BetterDisplay。',
+            detail: '控制中心支持浅色/深色主题与原生 Overlay 标题栏，内置原生 DDC/CI 桥（IOAVService 与 IOKit/I²C）、MCCS 0xF3 能力探测、对端代理 DDC、Signal Switch、macOS 14.2+ 原生 Core Audio 系统音频转发与应用内签名更新，无需 BetterDisplay 或第三方虚拟声卡。',
           },
           {
             name: 'Windows 10 / 11',
             meta: 'x64 安装版 / 便携版',
-            detail: '无边框控制中心支持浅色/深色主题、DXVA2 DDC/CI 探测、对端代理 DDC、Signal Switch 信号切屏，以及可选 Windows 后台服务（支持操作锁屏密码、UAC 界面与 RDP 远程桌面会话切换）。',
+            detail: '无边框控制中心支持浅色/深色主题、DXVA2 DDC/CI 与显示器硬件指纹自动绑定（重装驱动或重启换号不误切旁屏）、WASAPI Loopback 音频转发、对端代理 DDC、Signal Switch，以及支持锁屏/UAC/RDP 的可选后台服务。',
           },
           {
             name: 'Ubuntu 24.04',
@@ -238,7 +238,7 @@ const dashboardSrc = withBase('/dashboard.jpg')
             :src="dashboardSrc"
             :alt="copy.windowCaption"
             width="2000"
-            height="1300"
+            height="1269"
             loading="eager"
           />
         </figure>
