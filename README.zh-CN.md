@@ -42,6 +42,7 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 - **全平台 MCCS Capabilities 探测**：Apple Silicon Mac、Intel Mac、Windows 与 Ubuntu 均支持直接读取显示器固件上报的输入源列表，一键点选映射，告别盲猜数字。
 - **6 位短配对码与端到端加密**：首次配对使用 6 位临时数字短码（3 分钟有效、连续输错 5 次自动作废重生成），验证后自动下发 256 位长期密钥；兼容旧版 `SB1-` 完整密钥。
 - **跨端文件复制粘贴与高速直传**：macOS 与 Windows 之间直接 `Cmd/Ctrl+C` → 跨屏 → `Cmd/Ctrl+V` 拷贝文件与文件夹；大文件与目录直传采用 `ring` AES-256-GCM 硬件加速与后台流量优先级（DSCP CS1），传大文件不拖慢鼠标响应。
+- **跨设备低延迟加密音频转发**：免第三方虚拟声卡，基于 macOS 14.2+ Core Audio Process Tap 与 Windows WASAPI Loopback，通过独立 AES-256-GCM 加密 UDP 通道转发 48 kHz 立体声系统声音，控制中心支持一键收发、静音与音量调节。
 - **原生桌面体验与高可用**：全新控制中心 UI（沉浸式无边框标题栏 + 浅色/深色主题 + 中英文双语）、应用内签名自动更新、跨系统快捷键映射（Mac `Command` ↔ Windows `Ctrl`）、休眠唤醒自动重连与 Windows 锁屏安全桌面服务。
 
 ---
@@ -60,12 +61,12 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 
 ---
 
-## 最新特性亮点（v0.5.1）
+## 最新特性亮点（v0.6.0）
 
-- **DDC 切屏更稳更快**：切屏前自动预唤醒目标电脑显示输出，连续读回确认单次写入可靠后智能跳过多余的 250ms 二次补发，并修复 macOS Intel UHD 630 读取 DDC 失败的问题（PR #9）。
-- **Windows 与复杂局域网稳定性加固**：修复 Windows 中文用户名路径（GBK 字节）导致引擎日志读取中断与 12 秒切屏超时，修复 6 位短配对码错误提示与重试耗尽、握手阶段解耦未认证连接阻塞；优先尝试局域网 IPv4 并自动过滤 Clash/代理假 IP（`198.18.0.0/15`）及无效本地地址（`169.254.x.x`）。
-- **休眠恢复与交互细节**：修复 macOS 外接屏休眠/断开后 `display invalid` 导致的引擎死循环重启，改为退避等待并在屏幕唤醒时立即恢复；修复手动停止共享时误弹错误窗口；新增「跟随系统」界面语言选项；优化更新检测避免已为最新版时触发 GitHub API 限流。
-- **延续 v0.5.0 核心能力**：React 19 + Tailwind v4 控制中心、单端代理 DDC 与 Signal Switch 混合切屏、6 位短配对码、签名应用内自动更新与 `ring` 硬件加速文件传输。
+- **跨设备低延迟加密音频转发（免虚拟声卡）**：macOS 14.2+ 原生 Core Audio Process Tap（自动排除本进程防啸叫）+ `AudioUnit` 播放，Windows 原生 WASAPI Loopback 采集与多级端点回退；独立 48 kHz 立体声 AES-256-GCM 加密 UDP 通道与键鼠完全隔离，控制中心支持一键收发、静音与 Radix UI 无闪烁音量滑块。
+- **显示器硬件指纹绑定与防误切保护**：持久化保存显示器硬件级 `displayIdentity`，当 Windows 重装驱动或重启导致 `DISPLAY1`/`DISPLAY2` 互换时自动无感重绑定；若原共享屏断开而其他屏幕顶替旧编号，写入前直接拦截并告警，杜绝误切旁边主屏。
+- **DDC 单次写入学习持久化与失效告警**：跨重启保留已验证的单次 DDC 写入学习结果，重启后首次切屏即可跳过多余的 250ms 二次补发；控制中心自动检测失效或硬件指纹不匹配的显示器配置并一键引导修复。
+- **GitHub Actions 云端自动发布**：推送 `v*` tag 自动完成 macOS / Windows / Ubuntu 构建、归整签名、生成 `latest.json` / `SHA256SUMS` 并直接发布 GitHub Release。
 
 更多历史变更见 [更新记录](CHANGELOG.md)。
 
@@ -179,7 +180,7 @@ Deskflow DDC 面向两台电脑共用一块显示器的日常工作场景，内�
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.5.1-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.6.0-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 

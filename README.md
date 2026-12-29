@@ -42,6 +42,7 @@ Deskflow DDC is built for two computers sharing a single monitor. It bundles **D
 - **Cross-platform MCCS Capabilities probing:** Apple Silicon Mac, Intel Mac, Windows, and Ubuntu all read firmware-declared input codes (`vcp(60(...))`) so you can click instead of guessing numbers.
 - **6-digit short pairing codes:** ephemeral 6-digit codes (3-min TTL, 5-attempt lockout) automatically provision a 256-bit long-term key over AES-256-GCM; 100% compatible with legacy `SB1-` keys.
 - **Cross-machine file copy/paste & accelerated transfers:** copy files or folders between macOS and Windows with `Cmd/Ctrl+C` → cross screen → `Cmd/Ctrl+V`; large transfers use hardware-accelerated `ring` AES-256-GCM with background QoS (DSCP CS1) so bulk sends never stall mouse movement.
+- **Cross-device encrypted audio forwarding:** stream 48 kHz stereo system audio over LAN with zero third-party virtual audio drivers (macOS 14.2+ Core Audio Process Tap + Windows WASAPI Loopback) on an isolated AES-256-GCM UDP channel with mute and volume controls.
 - **Native desktop polish:** redesigned Control Center (immersive frameless titlebar, Light/Dark themes, full EN/ZH localization), signed in-app auto-updater, cross-OS modifier remapping, sleep/wake auto-reconnection, and Windows secure-desktop service.
 
 ---
@@ -60,12 +61,12 @@ Deskflow DDC is built for two computers sharing a single monitor. It bundles **D
 
 ---
 
-## Latest Highlights (v0.5.1)
+## Latest Highlights (v0.6.0)
 
-- **Smoother DDC Display Switching:** pre-wakes the target computer's display output before switching, adaptively skips the redundant 250 ms supplementary DDC write once readbacks confirm single-write reliability, and fixes Intel UHD 630 DDC reads on macOS (PR #9).
-- **Windows & Complex LAN Reliability:** handles non-UTF-8 (GBK) Windows user path bytes in engine logs without 12 s switch timeouts, fixes 6-digit short PIN error reporting & retry exhaustion, decouples unauthenticated handshakes from active sessions, prioritizes LAN IPv4, and filters proxy fake-IP TUN (`198.18.0.0/15`) & APIPA (`169.254.0.0/16`) interfaces.
-- **Wake Recovery & UX Polish:** backs off macOS `display invalid` reconnect loops until screen wake, suppresses false error dialogs when manually stopping sharing, adds "Follow System" UI language preference, and avoids unnecessary GitHub API update checks when already on the latest version.
-- **Built on v0.5.0 Foundation:** React 19 + Tailwind v4 Control Center, Peer DDC Proxy & Signal Switch hybrid switching, 6-digit pairing, signed in-app updater, and `ring` AES-256-GCM accelerated file transfer.
+- **Cross-Device Low-Latency Encrypted Audio Forwarding:** stream 48 kHz stereo system audio between Mac and Windows with zero third-party virtual audio drivers (macOS 14.2+ Core Audio Process Tap excluding self-PID + `AudioUnit` playback; Windows WASAPI Loopback & Render with multi-endpoint fallback) over an isolated HKDF/AES-256-GCM UDP channel, with a monochrome Control Center audio card, mute toggle, and flicker-free Radix UI volume slider.
+- **Hardware-Fingerprint Display Binding & Anti-Mis-Switch Guard:** persists each monitor's hardware `displayIdentity` (Windows hardware/EDID hash, macOS display UUID); automatically rebinds `displayId` when Windows swaps `DISPLAY1`/`DISPLAY2` after driver updates or reboots, and blocks DDC writes if a different physical monitor takes over the old slot.
+- **Persistent DDC Single-Write Learning & Stale Display Alerts:** remembers verified single-write DDC monitors across restarts to skip redundant 250 ms supplementary writes on the first switch, and surfaces one-click rebind / Peer DDC Proxy alerts when a saved display is missing or mismatched.
+- **Automated Cloud Release Pipeline:** GitHub Actions `release.yml` automatically builds macOS, Windows, and Ubuntu artifacts, generates `latest.json` and `SHA256SUMS`, and publishes GitHub Releases on tag push.
 
 See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
@@ -161,7 +162,7 @@ Targets Ubuntu 24.04 `x86_64` / `ARM64` under **X11** (Wayland/XWayland full sha
 ```sh
 sudo add-apt-repository -y universe
 sudo apt update
-sudo apt install ./Deskflow-DDC-0.5.1-ubuntu24.04-x64-beta.deb
+sudo apt install ./Deskflow-DDC-0.6.0-ubuntu24.04-x64-beta.deb
 deskflow-ddc
 ```
 
